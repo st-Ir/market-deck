@@ -55,12 +55,24 @@ export function mountMarketChart(container, market) {
 
   let interval = '1d', bars = [], liveTime = null, loadedInterval = null, timer = 0, socket = null;
 
+  let request, reconnectTimer, destroyed = false;
+  let delayed = false;
+  let lastTick = 0;
+  function liveLabel() {
+    if (delayed) return ' · Tertunda';
+    if (market === 'bitcoin') {
+      if (socket?.readyState !== 1 || !lastTick) return '';
+      if (Date.now() - lastTick > 30000) return ' · Tertunda';
+      return ' <span class="mchart-live">● Binance live</span>';
+    }
+    return liveTime ? ' <span class="mchart-live">● BEI ' + liveTime + '</span>' : '';
+  }
   const describe = (bar, index) => {
     if (!bar) return '';
     const prev = bars[index - 1];
     const change = prev ? (bar.close / prev.close - 1) * 100 : null;
     const up = !prev || bar.close >= prev.close;
-    const live = index === bars.length - 1 ? (market === 'bitcoin' ? (socket?.readyState === 1 ? ' <span class="mchart-live">● Binance live</span>' : '') : liveTime ? ' <span class="mchart-live">● BEI ' + liveTime + '</span>' : '') : '';
+    const live = index === bars.length - 1 ? liveLabel() : '';
     return '<b>' + config.name + '</b> O ' + price.format(bar.open) + ' H ' + price.format(bar.high) + ' L ' + price.format(bar.low) +
       ' C <em class="' + (up ? 'up' : 'down') + '">' + price.format(bar.close) + (change === null ? '' : ' (' + pct.format(change) + '%)') + '</em>' + live;
   };
@@ -86,10 +98,18 @@ export function mountMarketChart(container, market) {
 
   async function load() {
     if (!canvas.isConnected) return destroy();
+    if (destroyed || request) return;
+    const controller = new AbortController();
+    request = controller;
+    const selected = interval;
+    const timeout = setTimeout(() => controller.abort(), 40000);
     try {
-      const response = await fetch(config.endpoints[interval]);
+      const response = await fetch(config.endpoints[selected], { signal: controller.signal });
       if (!response.ok) throw new Error();
       const data = await response.json();
+      if (request !== controller || destroyed) return;
+      if (data.interval !== selected) throw new Error();
+      delayed = !!data.stale;
       if (data.schema !== 1 || !data.bars?.length) throw new Error();
       liveTime = data.liveTime ?? null;
       const same = loadedInterval === interval && bars.length && data.bars.some((b) => b.time === bars.at(-1).time);
@@ -107,31 +127,60 @@ export function mountMarketChart(container, market) {
       }
       showLast();
     } catch {
-      if (!bars.length) legend.textContent = 'Data ' + config.name + ' belum dapat dimuat.';
+      if (request !== controller || destroyed) return;
+      delayed = true;
+      if (bars.length) showLast();
+      else legend.textContent = 'Data ' + config.name + ' belum dapat dimuat.';
+    } finally {
+      clearTimeout(timeout);
+      if (request === controller) request = null;
+    }
+  }
+
+  function disconnect() {
+    request?.abort();
+    request = null;
+    clearTimeout(reconnectTimer);
+    if (socket) {
+      socket.onmessage = socket.onclose = null;
+      socket.close();
+      socket = null;
     }
   }
 
   // Bitcoin: Binance's public kline stream, one message per trade burst.
   function connect() {
     if (!config.stream) return;
-    socket?.close();
+    if (destroyed || socket) return;
     const streamInterval = interval;
+    lastTick = 0;
     socket = new WebSocket(config.stream(interval));
     socket.onmessage = (event) => {
       if (streamInterval !== interval) return;
       const k = JSON.parse(event.data).k;
       if (!k) return;
+      lastTick = Date.now();
+      delayed = false;
       upsert({
         time: interval === '5m' ? k.t / 1000 + WIB_OFFSET : new Date(k.t).toISOString().slice(0, 10),
         open: Number(k.o), high: Number(k.h), low: Number(k.l), close: Number(k.c), volume: Number(k.v),
       });
     };
-    socket.onclose = () => { if (canvas.isConnected && streamInterval === interval) setTimeout(() => streamInterval === interval && connect(), 5000); };
+    socket.onclose = () => {
+      socket = null;
+      showLast();
+      if (canvas.isConnected && !destroyed) reconnectTimer = setTimeout(connect, 5000);
+    };
   }
 
   container.addEventListener('click', (event) => {
     const button = event.target.closest('[data-chart-interval]');
     if (!button || button.dataset.chartInterval === interval) return;
+    disconnect();
+    candles.setData([]);
+    volume.setData([]);
+    legend.textContent = '';
+    loadedInterval = null;
     interval = button.dataset.chartInterval;
     container.querySelectorAll('[data-chart-interval]').forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
     bars = [];
@@ -140,8 +189,8 @@ export function mountMarketChart(container, market) {
 
   function destroy() {
     clearInterval(timer);
-    socket?.close();
-    socket = null;
+    destroyed = true;
+    disconnect();
     cardObserver?.disconnect();
     chart.remove();
   }

@@ -25,7 +25,12 @@ export async function ihsgOhlc(interval, live) {
   // BEI's live index level is fresher than Yahoo's; fold it into the latest bar.
   const current = live?.indices?.COMPOSITE?.current;
   const last = bars.at(-1);
-  if (Number.isFinite(current) && last && (intraday || last.time === live.date)) {
+  // Both timestamps use Jakarta wall-clock time on the intraday axis.
+  const liveSeconds = Date.parse(live?.date + 'T' + live?.time + ':00Z') / 1000;
+  const matched = Number.isFinite(current) && !live.stale && last && (intraday
+    ? Math.floor(last.time / 300) === Math.floor(liveSeconds / 300)
+    : last.time === live.date);
+  if (matched) {
     last.close = current;
     last.high = Math.max(last.high, current);
     last.low = Math.min(last.low, current);
@@ -34,8 +39,8 @@ export async function ihsgOhlc(interval, live) {
     schema: 1,
     symbol: 'IHSG',
     interval: intraday ? '5m' : '1d',
-    source: 'Yahoo Finance ^JKSE · BEI live',
-    liveTime: live?.time ?? null,
+    source: matched ? 'Yahoo Finance ^JKSE · BEI live' : 'Yahoo Finance ^JKSE',
+    liveTime: matched && Date.now() - Date.parse(live.observedAt) <= 120000 ? live.time : null,
     bars,
     generatedAt: new Date().toISOString(),
     delivery: 'feed',

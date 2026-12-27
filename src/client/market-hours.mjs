@@ -27,14 +27,17 @@ export function sessionProgress(date, time) {
 }
 
 // { state: 'open' | 'break' | 'pre' | 'closed' | 'holiday', label }
-// holiday: the BEI live feed has not moved today although a session should be on.
+// https://www.bankmandiri.co.id/informasi-libur-bursa (KSEI, Dec 2026 / Jan 2027)
+const holidays = new Set(['2026-12-24', '2026-12-25', '2026-12-31', '2027-01-01', '2027-01-05']);
 export function marketStatus({ holiday = false } = {}, ms = Date.now()) {
   const now = jakartaNow(ms);
+  holiday ||= holidays.has(now.date);
   const nextOpenDay = () => {
     let d = now.weekday;
     for (let i = 1; i <= 7; i++) {
       d = (now.weekday + i) % 7;
-      if (d >= 1 && d <= 5) return i === 1 ? 'besok' : DAYS[d];
+      const date = new Date(Date.parse(now.date) + i * 86400000).toISOString().slice(0, 10);
+      if (d >= 1 && d <= 5 && !holidays.has(date)) return i === 1 ? 'besok' : DAYS[d];
     }
     return 'Senin';
   };
@@ -44,7 +47,7 @@ export function marketStatus({ holiday = false } = {}, ms = Date.now()) {
   };
   if (now.weekday === 0 || now.weekday === 6) return { state: 'closed', label: 'Pasar tutup · buka ' + nextOpenDay() + ' 09:00' };
   const [[s1, e1], [s2, e2]] = sessionsFor(now.weekday);
-  if (holiday && now.minutes >= s1 && now.minutes < e2) return { state: 'holiday', label: 'Libur bursa · buka ' + nextOpenDay() + ' 09:00' };
+  if (holiday) return { state: 'holiday', label: 'Libur bursa · buka ' + nextOpenDay() + ' 09:00' };
   if (now.minutes < s1) return { state: 'pre', label: 'Belum buka · Sesi I ' + hhmm(s1) + ' · ' + until(s1) };
   if (now.minutes < e1) return { state: 'open', label: 'Sesi I berjalan · tutup ' + hhmm(e1) };
   if (now.minutes < s2) return { state: 'break', label: 'Istirahat · Sesi II buka ' + hhmm(s2) + ' · ' + until(s2) };
