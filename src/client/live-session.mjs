@@ -16,7 +16,8 @@ function overlay() {
   card.querySelector('.metric-value').replaceChildren(document.createTextNode(trillion.format(t.regularValue / 1e12)), Object.assign(document.createElement('span'), { textContent: ' T' }));
   flashValue(card.querySelector('.metric-value'), t.regularValue);
   const delta = card.querySelector('.metric-delta');
-  delta.innerHTML = '<span class="live-dot"></span> <small>LIVE</small>';
+  const age = Date.now() - Date.parse(live.date + 'T' + live.time + ':00+07:00');
+  delta.innerHTML = live.stale || !(age <= 120000) ? '<small>Tertunda</small>' : '<span class="live-dot"></span> <small>LIVE</small>';
   delta.style.color = 'var(--cyan)';
   delta.title = 'Nilai sesi berjalan belum sebanding dengan sesi penuh; Δ20H kembali setelah ringkasan BEI terbit.';
   const date = card.querySelector('.metric-date');
@@ -26,11 +27,11 @@ function overlay() {
 
 async function load() {
   try {
-    const response = await fetch('/api/idx-live');
+    const response = await fetch('/api/idx-live', { signal: AbortSignal.timeout(14000) });
     if (!response.ok) throw new Error();
     const result = await response.json();
     if (result.schema === 1 && result.turnover) live = result;
-  } catch {}
+  } catch { if (live) live.stale = true; }
   overlay();
 }
 

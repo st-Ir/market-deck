@@ -3,6 +3,7 @@
 // stored history: the dated snapshot (Farside, since Apr 2026) plus every day
 // fetched before, kept on disk while the cache is available.
 // Flows settle T+1: today's row exists with null flows and is skipped.
+import { persistentStoreEnabled, readArchive, saveArchive } from './etf-store.mjs';
 import { readFile } from 'node:fs/promises';
 import snapshot from '@/data/btc-etf.json';
 import { marketCachePath, writeMarketCache } from '@/lib/market-cache';
@@ -29,13 +30,21 @@ async function soso(route) {
 }
 
 async function readStore() {
+  const points = new Map(snapshot.points.map(row => [row.date, row]));
   try {
     const store = JSON.parse(await readFile(STORE, 'utf8'));
-    if (Array.isArray(store?.points)) return store;
+    if (Array.isArray(store?.points)) for (const row of store.points) points.set(row.date, row);
   } catch {
     // Use the bundled snapshot when the cache is missing or unreadable.
   }
-  return { points: [] };
+  if (persistentStoreEnabled()) {
+    try {
+      for (const row of await readArchive()) points.set(row.date, row);
+    } catch (error) {
+      console.warn('[btc-etf] arsip persisten gagal dibaca', error.message);
+    }
+  }
+  return { points: [...points.values()].sort((a, b) => a.date.localeCompare(b.date)) };
 }
 
 function num(value) {
@@ -57,6 +66,14 @@ function latestTurnoverSession(byFund, funds, settledDate) {
     };
   }
   return null;
+}
+
+export async function archivedBtcEtf() {
+  const { points } = await readStore();
+  const asOf = points.at(-1).date;
+  if (asOf <= snapshot.asOf) return snapshot;
+  return { ...snapshot, points, asOf, funds: [...new Set(points.flatMap(p => Object.keys(p.funds ?? {})))],
+    delivery: 'archive', source: 'SoSoValue / Farside', generatedAt: new Date().toISOString() };
 }
 
 export async function liveBtcEtf() {
@@ -84,7 +101,7 @@ export async function liveBtcEtf() {
   if (!live.length) throw new Error('SoSoValue tidak mengembalikan hari yang sudah settle');
 
   const store = await readStore();
-  const merged = new Map([...snapshot.points, ...store.points].map((point) => [point.date, point]));
+  const merged = new Map(store.points.map((point) => [point.date, point]));
   for (const point of live) {
     const previous = merged.get(point.date);
     if (previous) {
@@ -93,11 +110,17 @@ export async function liveBtcEtf() {
         point.tradedFunds[fund] ??= previous.tradedFunds?.[fund] ?? null;
       }
       point.traded ??= previous.traded ?? null;
+      point.assets ??= previous.assets ?? null;
+      point.cumulative ??= previous.cumulative ?? null;
     }
     merged.set(point.date, point);
   }
   const points = [...merged.values()].sort((a, b) => a.date.localeCompare(b.date));
   await writeMarketCache(STORE, { points }).catch((error) => console.warn('[btc-etf] cache disk gagal ditulis:', error.message));
+  if (persistentStoreEnabled()) {
+    await saveArchive(live)
+      .catch(error => console.warn('[btc-etf] arsip persisten gagal ditulis', error.message));
+  }
   const asOf = points.at(-1).date;
 
   return {
@@ -160,7 +183,7 @@ async function estimatedTurnover(yahooChart, funds, now, flowRows) {
 export async function btcEtfTurnover(feed, yahooChart) {
   const now = Date.now();
   const funds = feed?.funds?.length ? feed.funds : snapshot.funds;
-  const flowRows = feed?.delivery === 'feed' ? feed.points : (await readStore()).points;
+  const flowRows = feed?.points ?? (await readStore()).points;
   const history = flowRows?.length ? flowRows : snapshot.points;
   const actual = actualTurnover(history, funds);
   const actualFeed = () => turnoverFeed({
@@ -174,7 +197,7 @@ export async function btcEtfTurnover(feed, yahooChart) {
   if (estimated.length && (!actual.length || estimated.at(-1).date > actual.at(-1).date)) {
     return turnoverFeed({
       points: estimated, funds, source: 'Yahoo Finance', sourceUrl: 'https://finance.yahoo.com/quote/IBIT/history/',
-      estimate: true, delivery: 'feed', flowSource: history === snapshot.points ? snapshot.source : 'SoSoValue',
+      estimate: true, delivery: 'feed', flowSource: history.at(-1)?.date <= snapshot.asOf ? snapshot.source : 'SoSoValue',
     });
   }
   if (actual.length) return actualFeed();

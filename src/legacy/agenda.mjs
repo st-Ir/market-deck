@@ -95,9 +95,23 @@ function renderEconomicCalendar(){
   const past=event.startsAt?Date.parse(event.startsAt)<now:event.date<today;
   return `<a class="economic-event ${event.id===nextId?'is-next':''}" data-past="${past}" href="${agendaEscape(event.sourceUrl)}" target="_blank" rel="noopener noreferrer" title="${agendaEscape(event.detail)} · ${agendaEscape(event.source.toUpperCase())}" aria-label="${agendaEscape(event.title+', '+agendaDateLabel(date)+', '+clock+'. Buka sumber resmi, tab baru')}"><div class="calendar-day">${date.slice(-2)}<small>${month}</small></div><div><div class="economic-event-title"><span class="country-code">${event.country==='US'?'AS':'ID'}</span>${agendaEscape(event.title)}</div><small class="event-clock">${clock} · ${agendaEscape(event.source==='fed'?'The Fed':event.source.toUpperCase())}</small></div><span class="event-arrow">${iconMarkup('external')}</span></a>`;
  }).join(''):`<p class="calendar-no-events">${economicData?'Belum ada jadwal terverifikasi pada cakupan ini.':'Jadwal belum dapat dimuat.'}</p>`;
- const notes=agendaById('calendar-source-list');notes.replaceChildren();
+ const notes=agendaById('calendar-source-list');
+ notes.replaceChildren();
+ const expired=[];
+ const selectedDate=calendarMonth===today.slice(0,7)?today:calendarMonth+'-01';
  for(const source of economicData?.sources||[]){
-  const li=document.createElement('li'),name=document.createElement('span'),stamp=document.createElement('span');name.textContent=source.name;stamp.textContent=(source.state==='snapshot'?'Arsip · ':'Diperiksa · ')+(source.checkedAt?agendaDateLabel(source.checkedAt.slice(0,10)):'—');li.append(name,stamp);notes.append(li);
+  const country=source.id==='bi'?'ID':'US';
+  if(calendarCountry!=='all' && calendarCountry!==country) continue;
+  if(!source.coverageThrough || selectedDate>source.coverageThrough) expired.push(source.name);
+  const li=document.createElement('li');
+  li.textContent=source.name+' - sampai '+(source.coverageThrough||'-')+' (diperiksa '+(source.checkedAt?.slice(0,10)||'-')+')';
+  notes.append(li);
+ }
+ if(expired.length){
+  const notice=document.createElement('p');
+  notice.className='calendar-no-events';
+  notice.textContent='Jadwal belum diperbarui untuk '+expired.join(', ')+'.';
+  host.prepend(notice);
  }
 }
 async function loadCalendar(){

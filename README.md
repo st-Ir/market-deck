@@ -3,7 +3,8 @@
 Versi Next.js dari prototype Market Deck: halaman **Market Deck** (`/`) dan **Trading Deck** (`/trading`).
 
 ```bash
-npm install
+npm ci
+npm test
 npm run dev      # http://localhost:3000
 npm run build && npm start
 ```
@@ -14,7 +15,7 @@ npm run build && npm start
 | --- | --- |
 | `src/app/(market)/` | Layout + halaman `/` (CSS Market Deck) |
 | `src/app/(trading)/trading/` | Layout + halaman `/trading` (CSS Trading Deck) |
-| `src/app/api/[endpoint]/route.js` | 14 endpoint `/api/*` yang dipakai widget |
+| `src/app/api/[endpoint]/route.js` | 34 endpoint `/api/*` yang dipakai widget |
 | `src/lib/market-data.js` | Sumber data endpoint: snapshot + sumber live |
 | `src/components/market`, `src/components/trading` | Markup halaman sebagai komponen React |
 | `src/components/LegacyScripts.jsx` | Menjalankan modul interaktif di browser setelah hydration |
@@ -26,7 +27,7 @@ Dua route group punya root layout sendiri, jadi pindah antara `/` dan `/trading`
 
 ## Data
 
-Endpoint **live** (cache server singkat; widget di halaman memuat ulang tiap 60 detik). Bila sumber gagal, endpoint jatuh kembali ke snapshot di `src/data/`:
+Endpoint **live** (cache server singkat; widget di halaman memuat ulang tiap 60 detik). Saat pembaruan gagal, cache diberi label `stale` hingga usia empat kali TTL. Setelah itu server mencoba arsip atau snapshot yang tersedia, lalu HTTP 503 jika kosong.
 
 | Endpoint | Sumber |
 | --- | --- |
@@ -68,7 +69,11 @@ Data harian Yahoo `IDR=X` tidak dipakai untuk riwayat karena memuat penutupan di
 
 Cache sesi BEI dan riwayat gabungan ETF disimpan di `.cache/` saat dijalankan lokal. Di Vercel, cache disimpan di `/tmp`; instance baru mulai dengan snapshot yang disertakan dalam proyek.
 
-**Masih snapshot**: `/api/economic-calendar` berisi jadwal resmi dan tetap snapshot bertanggal.
+**Kalender ekonomi** memakai snapshot bertanggal di src/data/economic-calendar.json. Periksa [BLS](https://www.bls.gov/schedule/2027/), [BEA](https://bea.gov/news/schedule/next-year), [BI](https://www.bi.go.id/id/publikasi/kalender/default.aspx) dan [Fed](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm) saat jadwal direvisi. Perbarui events, checkedAt dan coverageThrough per sumber. CI mingguan memeriksa sisa cakupan 30 hari. Hari libur BEI di src/client/market-hours.mjs baru mencakup pengumuman akhir tahun sampai 5 Januari 2027. Tambahkan tanggal saat pengumuman bursa terbit.
+
+**Arsip ETF** dapat memakai Upstash Redis REST. Isi UPSTASH_REDIS_REST_URL dan UPSTASH_REDIS_REST_TOKEN pada server bersama SOSOVALUE_API_KEY. Refresh menyimpan baris settle per tanggal ke hash market-deck:btc-etf:v1. Tanpa Redis hanya cache lokal dan snapshot yang tersedia. Sesi sebelum jendela API yang hilang perlu diisi dari arsip terverifikasi.
+
+**Inventaris API** mengikuti registry endpoints di src/lib/market-data.js. Endpoint tambahan mencakup eido, rates-id, market-news, idx-sector-stocks dan commodity-history.
 
 Data live disimpan di memori server. Setelah cache kedaluwarsa, endpoint yang mengutamakan kesegaran menunggu sumber, sementara endpoint lainnya mengirim data yang tersedia dan menjadwalkan penyegaran setelah respons.
 

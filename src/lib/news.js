@@ -72,6 +72,17 @@ function outletOf(url) {
   }
 }
 
+export function newsLink(value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+    if (url.hostname !== 'news.google.com' && !Object.hasOwn(OUTLETS, url.hostname)) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 async function topicItems(topic) {
   const url = 'https://news.google.com/rss/search?' + new URLSearchParams({ q: topic.query + ' when:2d', hl: 'id', gl: 'ID', ceid: 'ID:id' });
   const response = await fetch(url, { cache: 'no-store', headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(20000) });
@@ -87,7 +98,9 @@ async function topicItems(topic) {
     const title = (raw.endsWith(suffix) ? raw.slice(0, -suffix.length) : raw).replace(/\s+-\s+(Market|Economic|Ekonomi|Finansial|Bisnis|News|Global|Nasional|Politik|Teknologi)$/i, '').trim();
     const time = Date.parse(tag(item, 'pubDate'));
     if (title.length < MIN_TITLE || REJECT.some((re) => re.test(title)) || !Number.isFinite(time)) return null;
-    return { title, url: tag(item, 'link'), outlet, time: new Date(time).toISOString(), topic: topic.key };
+    const link = newsLink(tag(item, 'link'));
+    if (!link) return null;
+    return { title, url: link, outlet, time: new Date(time).toISOString(), topic: topic.key };
   }).filter(Boolean);
 }
 

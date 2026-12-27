@@ -3,6 +3,7 @@
 // a bundled session history and caches new sessions on disk. BTC ETF flows come from
 // SoSoValue (src/lib/btc-etf.js) on top of the Farside snapshot. The economic
 // calendar is an official schedule and stays a dated snapshot.
+import { createEndpointLoader } from './endpoint-cache.mjs';
 import { after } from 'next/server';
 import { idxFearGreed, idxForeignSummary, idxSectorStocks, idxSectors, idxTurnover } from '@/lib/idx-daily';
 import { idxLive } from '@/lib/idx-live';
@@ -11,7 +12,7 @@ import { btcOhlc } from '@/lib/btc-ohlc';
 import { btcFearGreed } from '@/lib/btc-fear-greed';
 import { liveBtcPerpetualPosition } from '@/lib/btc-perpetual-position';
 import { binanceDailyPoints, btcPerpetualArchive, freshTicker, liveGatePerpetual } from '@/lib/btc-turnover';
-import { btcEtfTurnover, liveBtcEtf } from '@/lib/btc-etf';
+import { archivedBtcEtf, btcEtfTurnover, liveBtcEtf } from '@/lib/btc-etf';
 import { idxCorporateActions } from '@/lib/idx-corporate';
 import { liveMacroIndicators, macroIndicators, releaseIndicator } from '@/lib/macro-id';
 import { macroLiquidity } from '@/lib/macro-liquidity';
@@ -629,9 +630,14 @@ async function loadMacroScores() {
   return macroScores(models);
 }
 
+async function currentIdx() {
+  const data = await loadEndpoint('idx-live');
+  return data?.delivery === 'feed' ? data : null;
+}
+
 const endpoints = {
   // 14 requests per refresh (list, summary, one per fund); shared with ETF turnover.
-  'btc-etf': { snapshot: btcEtf, live: liveBtcEtf, ttl: 30 * 60e3 },
+  'btc-etf': { snapshot: btcEtf, archive: archivedBtcEtf, live: liveBtcEtf, ttl: 30 * 60e3 },
   'btc-etf-turnover': { live: async () => btcEtfTurnover(await loadEndpoint('btc-etf'), yahooChart), ttl: 30 * 60e3 },
   'btc-fear-greed': { live: async () => btcFearGreed(await loadEndpoint('btc-spot')), ttl: 5 * 60e3, fresh: true },
   'btc-m2': { snapshot: btcM2, live: liveBtcM2, ttl: 60 * 60e3 },
@@ -660,13 +666,13 @@ const endpoints = {
   // fresh: wait for the source once stale instead of serving the previous reading.
   'idx-live': { live: idxLive, ttl: 15e3, fresh: true },
   // IHSG candles for the custom chart (daily and 5-minute), last bar from the BEI live feed.
-  'ihsg-ohlc': { live: async () => ihsgOhlc('1d', await loadEndpoint('idx-live').catch(() => null)), ttl: 15e3, fresh: true },
+  'ihsg-ohlc': { live: async () => ihsgOhlc('1d', await currentIdx()), ttl: 15e3, fresh: true },
   'btc-ohlc': { live: () => btcOhlc('1d'), ttl: 30e3, fresh: true },
   'btc-ohlc-5m': { live: () => btcOhlc('5m'), ttl: 30e3, fresh: true },
-  'ihsg-ohlc-5m': { live: async () => ihsgOhlc('5m', await loadEndpoint('idx-live').catch(() => null)), ttl: 15e3, fresh: true },
-  'idx-sectors': { live: async () => idxSectors(await loadEndpoint('idx-live').catch(() => null)), ttl: 15e3, fresh: true },
-  'ihsg-fear-greed': { live: async () => idxFearGreed(await loadEndpoint('idx-live').catch(() => null)), ttl: 60e3, fresh: true },
-  'idx-sector-stocks': { live: async () => idxSectorStocks(await loadEndpoint('idx-live').catch(() => null)), ttl: 15e3, fresh: true },
+  'ihsg-ohlc-5m': { live: async () => ihsgOhlc('5m', await currentIdx()), ttl: 15e3, fresh: true },
+  'idx-sectors': { live: async () => idxSectors(await currentIdx()), ttl: 15e3, fresh: true },
+  'ihsg-fear-greed': { live: async () => idxFearGreed(await currentIdx()), ttl: 60e3, fresh: true },
+  'idx-sector-stocks': { live: async () => idxSectorStocks(await currentIdx()), ttl: 15e3, fresh: true },
   'eth-btc': { live: liveEthBtc, ttl: 60e3 },
   eido: { live: liveEido, ttl: 60e3 },
   'commodity-history': { live: commodityHistory, ttl: 30 * 60e3 },
@@ -682,54 +688,4 @@ const endpoints = {
 
 export const endpointNames = Object.keys(endpoints);
 
-const cache = new Map();
-const pending = new Map();
-
-function refresh(name, endpoint) {
-  if (!pending.has(name)) {
-    pending.set(name, endpoint.live()
-      .then((data) => {
-        cache.set(name, { at: Date.now(), data });
-        return data;
-      })
-      .finally(() => pending.delete(name)));
-  }
-  return pending.get(name);
-}
-
-// Serves cached data at once and refreshes it in the background once stale;
-// only the first request waits for the source.
-export async function loadEndpoint(name) {
-  const endpoint = endpoints[name];
-  if (!endpoint) return null;
-  if (!endpoint.live) return endpoint.snapshot;
-  const hit = cache.get(name);
-  if (hit && endpoint.fresh && Date.now() - hit.at >= endpoint.ttl) {
-    try {
-      return await refresh(name, endpoint);
-    } catch (error) {
-      console.warn(`[api/${name}] pembaruan gagal, data lama dipertahankan:`, error.message);
-      return hit.data;
-    }
-  }
-  if (hit) {
-    if (Date.now() - hit.at >= endpoint.ttl) {
-      after(async () => {
-        if (cache.get(name) !== hit) return;
-        try {
-          await refresh(name, endpoint);
-        } catch (error) {
-          console.warn(`[api/${name}] pembaruan gagal, data lama dipertahankan:`, error.message);
-        }
-      });
-    }
-    return hit.data;
-  }
-  try {
-    return await refresh(name, endpoint);
-  } catch (error) {
-    console.warn(`[api/${name}] sumber live gagal, memakai snapshot:`, error.message);
-    if (endpoint.snapshot) return { ...endpoint.snapshot, delivery: 'snapshot' };
-    return { schema: 1, status: 'unavailable', reason: error.message };
-  }
-}
+export const loadEndpoint = createEndpointLoader(endpoints, after);
