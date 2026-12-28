@@ -1,3 +1,4 @@
+import { marketFetch as fetch, sourceState } from './data-status.mjs';
 // Commodity popup: clicking a commodity tile opens live readings for that contract
 // (price, 1-day / 1-week / 1-month change, today's range from /api/context-prices)
 // and the IDX stocks that gain when it rises or falls, with their 1-day and 5-day
@@ -93,7 +94,7 @@ async function renderQuote() {
   host.dataset.ready = '1';
   host.innerHTML =
     '<div class="metric-detail-summary fx-summary">' +
-      tile('Harga · ' + q.unit, '<span class="commodity-live">' + decimals.format(q.value) + '</span>', (q.sourceShort === 'TV' ? 'TradingView · ' + (q.delayMinutes ? 'tunda ' + q.delayMinutes + ' mnt' : 'live') : 'Trading Economics') + (q.symbol ? ' · ' + q.symbol : '')) +
+      tile('Harga · ' + q.unit, '<span class="commodity-live">' + decimals.format(q.value) + '</span>', (q.sourceShort === 'TV' ? 'TradingView · ' + sourceState('context-prices',kind) : 'Trading Economics') + (q.symbol ? ' · ' + q.symbol : '')) +
       tile('1 hari', change(q.changePercent), 'terhadap penutupan sebelumnya', tone(q.changePercent)) +
       tile('5 hari', change(q.perfWeek), 'satu minggu', tone(q.perfWeek)) +
       tile('1 bulan', change(q.perfMonth), Number.isFinite(q.high) && Number.isFinite(q.low) ? 'hari ini L ' + decimals.format(q.low) + ' · H ' + decimals.format(q.high) : '', tone(q.perfMonth)) +

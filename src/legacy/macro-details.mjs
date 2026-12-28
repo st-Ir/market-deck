@@ -1,3 +1,4 @@
+import { marketFetch as fetch } from '../client/data-status.mjs';
 import { attachChartZoom, hiddenSeries, panWindow, zoomWindow } from '../client/chart-zoom.mjs';
 import { BTC_CHART_PLOT } from '../client/btc-turnover-charts.mjs';
 import { renderMacroHistoryChart } from '../client/macro-history-charts.mjs';

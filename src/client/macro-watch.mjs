@@ -1,3 +1,4 @@
+import { marketFetch as fetch, sourceState } from './data-status.mjs';
 // Macro readings under the commodity tiles in the IHSG market panel, from
 // /api/macro-id: daily SBN 10Y yield and its spread over Treasuries (EIDO has
 // its own snapshot card, client/eido.mjs).
@@ -39,7 +40,7 @@ function change(item) {
 function meta(item) {
   const parts = item.note ? [item.note] : [];
   if (item.live) {
-    parts.push(item.delayMinutes ? 'tunda ' + item.delayMinutes + ' mnt' : 'live');
+    parts.push(sourceState('macro-id', item.key) + (item.delayMinutes ? ' · '+item.delayMinutes+' mnt' : ''));
     if (item.key === 'sbn-spread') parts.push('premi risiko vs AS');
     return parts.join(' · ');
   }
@@ -74,6 +75,7 @@ function render() {
   flashRows(host.querySelectorAll('.macro-row-value'), (el) => el.dataset.key, (el) => (el.dataset.value === '' ? NaN : Number(el.dataset.value)));
 }
 
+document.addEventListener('market-deck:status-macro-id',render);
 async function load() {
   try {
     const response = await fetch('/api/macro-id');

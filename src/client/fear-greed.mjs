@@ -1,3 +1,4 @@
+import { marketFetch as fetch } from './data-status.mjs';
 import { fearGreedState } from '../legacy/agenda-data.mjs';
 
 const byId = (id) => document.getElementById(id);

@@ -1,3 +1,4 @@
+import { marketFetch as fetch } from './data-status.mjs';
 // USD/IDR snapshot card and the USD/IDR vs IHSG comparison dialog. Data comes
 // from /api/usd-idr: ECB reference USD/IDR and Yahoo IHSG closes, aligned on IHSG
 // sessions, plus a sanity-checked Yahoo intraday USD/IDR quote.

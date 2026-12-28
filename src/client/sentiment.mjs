@@ -1,3 +1,4 @@
+import { marketFetch as fetch } from './data-status.mjs';
 // Sentiment panel: headlines only, from established newsrooms that passed the
 // quality rules in lib/news.js (/api/market-news), on what is moving the market
 // from outside it, newest first, each with its publication date and time (WIB);

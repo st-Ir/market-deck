@@ -1,3 +1,4 @@
+import { marketFetch as fetch, sourceState } from '../client/data-status.mjs';
 import {flashValue} from '../client/flash.mjs';
 import {mountMarketChart} from '../client/market-chart.mjs';
 
@@ -95,10 +96,11 @@ function drawCommodityQuotes(){
  for(const [kind,quote] of Object.entries(commodityData?.quotes||{})){
   const label=document.querySelector('[data-commodity="'+kind+'"]'),date=document.querySelector('[data-commodity-date="'+kind+'"]');if(!label||!date)continue;
   const number=new Intl.NumberFormat('id-ID',{maximumFractionDigits:2}),value=document.createElement('strong'),change=document.createElement('span');value.textContent=number.format(quote.value);change.textContent=quote.changePercent===null?'':(quote.changePercent>0?'+':'')+number.format(quote.changePercent)+'%';change.style.color=quote.changePercent<0?'var(--pink)':'var(--cyan)';label.replaceChildren(value,change);flashValue(label,quote.value);
-  const stamp=new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(quote.asOf+'T00:00:00Z'));date.textContent=quote.sourceShort==='TV'?'TV · '+(quote.delayMinutes?'tunda '+quote.delayMinutes+' mnt':'live'):(label.closest('.commodity-row')?'TE · ':'Trading Economics · ')+stamp;date.title=quote.sourceShort==='TV'?(quote.instrument||quote.symbol)+' · '+quote.unit+' · TradingView'+(quote.delayMinutes?' · tertunda '+quote.delayMinutes+' menit sesuai bursa':' · realtime'):'Referensi CFD '+quote.unit+' · harian · tanggal harga '+quote.asOf;
+  const stamp=new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(quote.asOf+'T00:00:00Z'));date.textContent=quote.sourceShort==='TV'?'TV · '+sourceState('context-prices',kind):(label.closest('.commodity-row')?'TE · ':'Trading Economics · ')+stamp;date.title=quote.sourceShort==='TV'?(quote.instrument||quote.symbol)+' · '+quote.unit+' · TradingView'+(quote.delayMinutes?' · tertunda '+quote.delayMinutes+' menit sesuai bursa':' · '+sourceState('context-prices',kind)):'Referensi CFD '+quote.unit+' · harian · tanggal harga '+quote.asOf;
   const tile=label.closest('a');tile.setAttribute('aria-label',quote.label+' '+number.format(quote.value)+' '+quote.unit+', buka sumber.');if(quote.sourceUrl)tile.href=quote.sourceUrl;
  }
 }
+document.addEventListener('market-deck:status-context-prices',drawCommodityQuotes);
 async function loadCommodityQuotes(){
  drawCommodityQuotes();if(commodityLoading)return;commodityLoading=true;
  try{const response=await fetch('/api/context-prices');if(!response.ok)throw new Error();const result=await response.json();if(result.schema!==1||!result.quotes)throw new Error();commodityData=result;drawCommodityQuotes()}

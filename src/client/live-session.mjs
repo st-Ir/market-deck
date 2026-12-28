@@ -1,3 +1,4 @@
+import { marketFetch as fetch, sourceState } from './data-status.mjs';
 // During the BEI session the NILAI TRANSAKSI card shows the live regular-market
 // value from /api/idx-live instead of yesterday's end-of-day total, until BEI
 // publishes the day's summary. Negotiated trades are not in the live feed.
@@ -11,14 +12,18 @@ function overlay() {
   if (!card || !live) return;
   const daily = document.getElementById('turnover-period')?.dataset.period !== 'monthly';
   const eodDate = card.getAttribute('data-date');
-  if (!daily || !eodDate || live.date <= eodDate) return;
+  if (!daily || !eodDate || live.date <= eodDate) {
+    delete card.querySelector('.metric-delta').dataset.feedState;
+    return;
+  }
   const t = live.turnover;
   card.querySelector('.metric-value').replaceChildren(document.createTextNode(trillion.format(t.regularValue / 1e12)), Object.assign(document.createElement('span'), { textContent: ' T' }));
   flashValue(card.querySelector('.metric-value'), t.regularValue);
   const delta = card.querySelector('.metric-delta');
-  const age = Date.now() - Date.parse(live.date + 'T' + live.time + ':00+07:00');
-  delta.innerHTML = live.stale || !(age <= 120000) ? '<small>Tertunda</small>' : '<span class="live-dot"></span> <small>LIVE</small>';
-  delta.style.color = 'var(--cyan)';
+  const state = sourceState('idx-live');
+  delta.textContent = state;
+  delta.dataset.feedState = state;
+  delta.style.color = '';
   delta.title = 'Nilai sesi berjalan belum sebanding dengan sesi penuh; Δ20H kembali setelah ringkasan BEI terbit.';
   const date = card.querySelector('.metric-date');
   date.textContent = live.time + ' WIB · reguler · ' + t.advancers + '↑ ' + t.decliners + '↓';
@@ -35,6 +40,7 @@ async function load() {
   overlay();
 }
 
+document.addEventListener('market-deck:status-idx-live', overlay);
 document.addEventListener('market-deck:turnover-drawn', overlay);
 document.addEventListener('market-deck:market', () => setTimeout(overlay, 0));
 load();

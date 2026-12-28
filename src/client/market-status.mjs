@@ -1,3 +1,4 @@
+import { marketFetch as fetch, sourceState } from './data-status.mjs';
 // Market status in the chart header: a symbol for the BEI session state (open,
 // istirahat, belum buka, tutup, libur; the full text is the tooltip) and the
 // latest price with today's change. IHSG from the BEI live feed (/api/idx-live),
@@ -22,9 +23,10 @@ function render() {
     ? { state: 'open', label: 'Kripto · 24 jam · Binance live' }
     : marketStatus();
   const quote = quotes[key];
-  if (status.state === 'open' && (failed[key] || !quote || Date.now() - quote.at > 120000)) {
+  const state = sourceState(bitcoin ? 'btc-ticker' : 'idx-live');
+  if (status.state === 'open' && (state !== 'Live' || failed[key] || !quote || Date.now() - quote.at > 120000)) {
     status.state = 'break';
-    status.label = quote ? 'Data tertunda' : 'Data belum tersedia';
+    status.label = quote ? (state === 'Delayed' ? 'Delayed' : 'Stale') : 'Unavailable';
   }
   if (quote) status.label += ' · ' + quote.stamp + ' WIB';
   host.dataset.state = status.state;
@@ -38,7 +40,7 @@ function render() {
   }
   text.innerHTML = '<span class="sr-only">' + status.label + ' · </span><b class="ms-price">' + price.format(quote.value) + '</b>' +
     (Number.isFinite(quote.change) ? ' <em class="' + (quote.change >= 0 ? 'up' : 'down') + '">' + pct.format(quote.change) + '%</em>' : '');
-  if (status.label.startsWith('Data tertunda')) text.append(' · Tertunda');
+  if (status.state === 'break' && !status.label.startsWith('Istirahat')) text.append(' · ' + status.label.split(' · ')[0]);
   flashValue(text.querySelector('.ms-price'), quote.value);
 }
 
