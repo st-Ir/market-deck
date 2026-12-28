@@ -1,3 +1,4 @@
+import { marketFetch as fetch, sourceState } from './data-status.mjs';
 import { flashValue } from './flash.mjs';
 import { attachChartZoom, panWindow, zoomWindow } from './chart-zoom.mjs';
 import { BTC_CHART_PLOT, renderPositionChart } from './btc-position-charts.mjs';
@@ -30,7 +31,7 @@ let pending = false;
 let failed = false;
 let opener = null;
 
-const isLive = () => data && !failed && Date.now() - Date.parse(data.asOf) < 3 * 60_000;
+const isLive = () => sourceState('btc-perpetual-position') === 'Live' && data && !failed && Date.now() - Date.parse(data.asOf) < 3 * 60_000;
 
 function drawSpark(spark, points) {
   const history = (points ?? []).filter((point) => Number.isFinite(point.value) && finiteTime(point.time));

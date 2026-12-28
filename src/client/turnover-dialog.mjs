@@ -1,3 +1,4 @@
+import { marketFetch as fetch } from './data-status.mjs';
 // Turnover momentum dialog for the NILAI TRANSAKSI card, from /api/idx-turnover
 // (BEI daily stock + index summary). Besides history it reads:
 // - RVOL: regular-market turnover vs the mean of the previous 20 sessions (today
@@ -147,7 +148,7 @@ function valueChart() {
       if (p.projected > p.base) out += '<rect x="' + x.toFixed(2) + '" y="' + y(p.projected).toFixed(2) + '" width="' + bar.toFixed(2) + '" height="' + (y(p.base) - y(p.projected)).toFixed(2) + '" fill="none" stroke="#f5f5f5" stroke-opacity=".55" stroke-dasharray="3 2"><title>Proyeksi linear sehari ' + T(p.projected) + '</title></rect>';
       out += '<rect x="' + x.toFixed(2) + '" y="' + y(p.base).toFixed(2) + '" width="' + bar.toFixed(2) + '" height="' + (t + ph - y(p.base)).toFixed(2) + '" fill="url(#tv-live-hatch)" stroke="#00bcd4" stroke-width="1"><title>Sesi berjalan ' + p.time + ' WIB · ' + T(p.base) + ' reguler</title></rect>';
       // Right-aligned to the bar: today usually sits at the right edge of the plot.
-      out += '<text x="' + (xOf(i) + bar / 2).toFixed(1) + '" y="' + (y(Math.max(p.base, p.projected || 0)) - 5).toFixed(1) + '" text-anchor="end" class="tv-live-label">LIVE</text>';
+      out += '<text x="' + (xOf(i) + bar / 2).toFixed(1) + '" y="' + (y(Math.max(p.base, p.projected || 0)) - 5).toFixed(1) + '" text-anchor="end" class="tv-live-label">Sesi</text>';
       continue;
     }
     const regular = hidden.has('nego') ? p.totalValue : p.regularValue;
@@ -231,7 +232,7 @@ function drawCharts() {
   if (!dialog.open || !rows.length) return;
   const p = rows[hoverIndex ?? Math.min(rows.length - 1, Math.round(view.end))];
   body.querySelector('#tv-value-legend').innerHTML = (p.provisional
-    ? '<b>' + day(p.date, true) + ' · <span class="tv-live">LIVE ' + p.time + '</span></b><span>Reguler <b>' + T(p.base) + '</b></span><span>Proyeksi <b>' + T(p.projected) + '</b></span>'
+    ? '<b>' + day(p.date, true) + ' · <span class="tv-live">Sesi ' + p.time + '</span></b><span>Reguler <b>' + T(p.base) + '</b></span><span>Proyeksi <b>' + T(p.projected) + '</b></span>'
     : '<b>' + day(p.date, true) + '</b><span>Nilai <b>' + T(p.totalValue) + '</b></span>') +
     toggle('ma20', 'MA20', '#f5f5f5', T(p.ma20)) + toggle('ma5', 'MA5', '#9ad7e0', T(p.ma5)) +
     toggle('nego', 'Nego', '#e9a91e', p.negoShare === null ? '—' : one.format(p.negoShare) + '%') + toggle('spike', 'Spike ▲ · blok nego ■', 'linear-gradient(90deg,#f5f5f5,#e9a91e)');
@@ -262,7 +263,7 @@ function drawDialog() {
   const momentum = last.ma5 && last.ma20 ? (last.ma5 / last.ma20 - 1) * 100 : null;
   const spikes = done.filter((p) => p.rvol >= SPIKE || p.block).slice(-10).reverse();
   body.innerHTML =
-    '<p class="fx-coverage">Ringkasan saham & indeks BEI · ' + done.length + ' sesi (' + day(done[0].date, true) + ' – ' + day(last.date, true) + ') · nilai = reguler + negosiasi' + (now ? ' · <span class="tv-live">LIVE ' + now.time + ' WIB</span> dari feed BEI' : '') + '</p>' +
+    '<p class="fx-coverage">Ringkasan saham & indeks BEI · ' + done.length + ' sesi (' + day(done[0].date, true) + ' – ' + day(last.date, true) + ') · nilai = reguler + negosiasi' + (now ? ' · <span class="tv-live">Sesi ' + now.time + ' WIB</span> dari feed BEI' : '') + '</p>' +
     '<div class="metric-detail-summary fx-summary">' +
       (now
         ? tile('Sesi berjalan · ' + now.time + ' WIB', T(now.base), 'reguler · ' + whole.format(now.progress * 100) + '% waktu perdagangan · ' + now.advancers + '↑ ' + now.decliners + '↓') +
@@ -307,7 +308,7 @@ body.addEventListener('pointerleave', () => { if (hoverIndex !== null) { hoverIn
 async function load() {
   try {
     const live = await fetch('/api/idx-live').then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    liveFeed = live?.schema === 1 ? live : null;
+    liveFeed = live?.schema === 1 && !live.stale ? live : null;
     const response = await fetch('/api/idx-turnover');
     if (!response.ok) throw new Error();
     const result = await response.json();

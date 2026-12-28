@@ -1,3 +1,4 @@
+import { marketFetch as fetch } from './data-status.mjs';
 // Foreign-flow dialog for the NET ASING card, from /api/idx-summary (BEI daily
 // stock summary; rupiah estimated from foreign volume × regular VWAP). It reads:
 // - flow: daily net, running cumulative net, MA5, 5/20-session sums and streaks;

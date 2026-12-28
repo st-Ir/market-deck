@@ -1,4 +1,5 @@
 import '@/styles/style.css';
+import '@/styles/data-status.css';
 import '@/styles/agenda.css';
 import '@/styles/market-stats.css';
 import '@/styles/metric-details.css';

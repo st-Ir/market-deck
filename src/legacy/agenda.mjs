@@ -1,3 +1,4 @@
+import { marketFetch as fetch } from '../client/data-status.mjs';
 import {normalizeSymbols,personalCorporateActions,calendarMonthEvents,upcomingCalendarEvents} from './agenda-data.mjs';
 import {iconMarkup,appendIcon} from './ui-icons.mjs';
 const agendaById=id=>document.getElementById(id);

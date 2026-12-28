@@ -12,6 +12,16 @@ export default function MarketPage() {
       <IconLibrary />
       <div className="app-shell">
         <MarketHeader />
+        <details id="source-status">
+          <summary>Status data <span className="source-counts" /></summary>
+          <output />
+          <div className="source-scroll">
+            <table>
+              <thead><tr><th>Indikator dan sumber</th><th>Status</th><th>Observasi / periode</th><th>Terakhir berhasil</th></tr></thead>
+              <tbody />
+            </table>
+          </div>
+        </details>
         <main>
           <PriceSection />
           <MacroSection />

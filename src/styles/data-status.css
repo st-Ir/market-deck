@@ -1,0 +1,19 @@
+#source-status { margin: 8px 0 14px; color: #ccc; font: 12px/1.5 var(--mono); }
+#source-status summary { cursor: pointer; padding: 6px 0; }
+.source-counts { display: inline-flex; gap: 6px 16px; flex-wrap: wrap; margin-left: 12px; }
+[data-feed-state] { white-space: nowrap; }
+[data-feed-state]::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--feed-color); margin-right: 6px; }
+[data-feed-state="Live"] { --feed-color: #39da97; }
+[data-feed-state="Delayed"] { --feed-color: #ffc653; }
+[data-feed-state="Stale"] { --feed-color: #ff8049; }
+[data-feed-state="Market Closed"] { --feed-color: #d0bded; }
+[data-feed-state="Unavailable"] { --feed-color: #ff4861; }
+#source-status output { color: #ffc653; }
+.source-scroll { max-height: 45vh; overflow: auto; }
+#source-status table { width: 100%; border-collapse: collapse; text-align: left; }
+#source-status th { position: sticky; top: 0; background: #212121; }
+#source-status :is(th,td) { padding: 8px 10px; border-bottom: 1px solid #333; }
+@media(max-width:600px) {
+  .source-counts { display: flex; margin: 4px 0; }
+  #source-status table { font-size: 11px; }
+}

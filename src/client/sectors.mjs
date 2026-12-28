@@ -1,3 +1,4 @@
+import { marketFetch as fetch } from './data-status.mjs';
 // Minimal sector strip: one icon + today's move per IDX-IC sector, strongest
 // first, from /api/idx-sectors (BEI index summary). IHSG leads as the reference.
 // One click on a chip names the sector in a small popover; a double click (or the
@@ -154,7 +155,7 @@ function renderHeatmap() {
     '<div class="sector-heat" role="list">' + list.map(([code, name, sub, price, change, val]) =>
       '<a role="listitem" class="sector-tile" href="https://www.tradingview.com/chart/?symbol=IDX%3A' + code + '" target="_blank" rel="noopener noreferrer" data-key="' + code + '" data-value="' + price + '" style="background:' + tileColor(change) + '" title="' + escape(name) + (sub ? ' · ' + escape(sub) : '') + '&#10;Harga ' + number.format(price) + ' · ' + pct.format(change) + '%&#10;Nilai Rp' + compact.format(val) + '">' +
       '<b>' + code + '</b><em>' + pct.format(change) + '%</em></a>').join('') + '</div>' +
-    '<p class="fx-method">' + number.format(list.length) + ' emiten yang ditransaksikan · ' + (stocks.liveTime ? 'live ' + stocks.liveTime + ' WIB' : 'penutupan ' + day(stocks.asOf)) + ' · sektor dari profil emiten BEI · klik kotak untuk chart TradingView.</p>';
+    '<p class="fx-method">' + number.format(list.length) + ' emiten yang ditransaksikan · ' + (stocks.liveTime ? 'sesi ' + stocks.liveTime + ' WIB' : 'penutupan ' + day(stocks.asOf)) + ' · sektor dari profil emiten BEI · klik kotak untuk chart TradingView.</p>';
   flashTiles(dialogBody.querySelectorAll('.sector-tile'), (el) => el.dataset.key, (el) => Number(el.dataset.value));
 }
 

@@ -95,12 +95,13 @@ export async function macroIndicators({ ust10y, eido }) {
     // Indonesia's premium over Treasuries, both taken at the same session date; it
     // widens when foreign holders demand more to hold rupiah bonds.
     const closes = (ust10y || []).filter((p) => p.date <= sbn.released);
-    const [previous, current] = closes.slice(-2);
-    if (current) {
+    const current = closes.at(-1);
+    if (current?.date === sbn.released) {
       items.push({
         key: 'sbn-spread', label: 'Spread SBN − UST 10Y', group: 'daily', unit: 'bp',
         value: (sbn.value - current.close) * 100,
-        change: previous ? sbn.change - (current.close - previous.close) * 100 : null, changeUnit: 'bp',
+        // The prior SBN session date is unknown, so a matched daily delta cannot be verified.
+        change: null, changeUnit: 'bp',
         released: sbn.released, ustDate: current.date, sourceUrl: 'https://finance.yahoo.com/quote/%5ETNX/',
       });
     }

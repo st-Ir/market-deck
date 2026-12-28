@@ -6,7 +6,9 @@ export function createEndpointLoader(endpoints, after, now = Date.now) {
   function refresh(name, endpoint) {
     if (!pending.has(name)) {
       const request = Promise.resolve().then(() => endpoint.live()).then(data => {
-        cache.set(name, { at: now(), data });
+        const at = now();
+        data = { ...data, refreshedAt: new Date(at).toISOString(), refreshAfterMs: endpoint.ttl };
+        cache.set(name, { at, data });
         retryAt.delete(name);
         return data;
       }).catch(error => {

@@ -1,3 +1,4 @@
+import { marketFetch as fetch } from '../client/data-status.mjs';
 import {marketStatsView,barLayout} from './market-stats-data.mjs';
 import {vixContext} from './metric-history-data.mjs';
 import {createMetricDetails} from './metric-details.mjs';

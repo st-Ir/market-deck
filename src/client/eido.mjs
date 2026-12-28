@@ -1,3 +1,4 @@
+import { marketFetch as fetch } from './data-status.mjs';
 // EIDO snapshot card (IHSG view) and its popup: a summary of how the iShares MSCI
 // Indonesia ETF has moved — returns over several horizons, the 52-week range,
 // streak, volatility and a price chart — from /api/eido (Yahoo daily closes,

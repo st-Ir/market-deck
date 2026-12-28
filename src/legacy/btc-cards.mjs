@@ -1,3 +1,4 @@
+import { marketFetch as fetch } from '../client/data-status.mjs';
 import {btcFlowHistory,btcFlowDelta,btcEtfIsRecent,m2Projection,m2Analysis,shiftDay} from './btc-data.mjs';
 import {barLayout} from './market-stats-data.mjs';
 import {iconMarkup} from './ui-icons.mjs';
@@ -79,8 +80,8 @@ function drawVolumeCard(card) {
  const market=preferredBtcTurnover(turnoverModels),summary=turnoverModels[market];
  const rolling=summary?.rolling,point=rolling||summary?.latest;
  const period=card.querySelector('.btc-volume-period');
- period.textContent=rolling?'Live 24J':point?'Harian':'24J';
- period.classList.toggle('is-live',!!rolling);
+ period.textContent=rolling?'24J berjalan':point?'Harian':'24J';
+ period.classList.remove('is-live');
  card.querySelector('.metric-value').textContent=cash(point?.volume);
  const delta=card.querySelector('.metric-delta');
  delta.classList.add('btc-ratios');

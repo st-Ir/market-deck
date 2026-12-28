@@ -1,3 +1,4 @@
+import { marketFetch as fetch } from '../client/data-status.mjs';
 import {treasurySpread,treasuryHistory} from './treasury-data.mjs';
 const host=document.getElementById('cross-asset-list'),dialog=document.getElementById('treasury-dialog'),body=document.getElementById('treasury-body'),nf=new Intl.NumberFormat('id-ID',{maximumFractionDigits:3}),shortN=new Intl.NumberFormat('id-ID',{maximumFractionDigits:2});
 const day=d=>new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(d.slice(0,10)+'T00:00:00Z'));

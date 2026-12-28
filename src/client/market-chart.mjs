@@ -1,3 +1,4 @@
+import { marketFetch as fetch, sourceState, reportStream, removeStream } from './data-status.mjs';
 // Candlestick charts for both markets (TradingView Lightweight Charts).
 // - IHSG: /api/ihsg-ohlc[-5m] (Yahoo ^JKSE candles, latest bar from BEI's live
 //   feed), polled every 15 s. The TradingView embed only has end-of-day IDX data.
@@ -59,12 +60,15 @@ export function mountMarketChart(container, market) {
   let delayed = false;
   let lastTick = 0;
   function liveLabel() {
-    if (delayed) return ' · Tertunda';
+    if (delayed) return ' · Stale';
     if (market === 'bitcoin') {
       if (socket?.readyState !== 1 || !lastTick) return '';
-      if (Date.now() - lastTick > 30000) return ' · Tertunda';
-      return ' <span class="mchart-live">● Binance live</span>';
+      const state = sourceState('btc-stream-' + interval);
+      if (state !== 'Live') return ' · ' + state;
+      return ' <span class="mchart-live">● Binance Live</span>';
     }
+    const state = sourceState(config.endpoints[interval].slice(5));
+    if (state !== 'Live') return ' · ' + state;
     return liveTime ? ' <span class="mchart-live">● BEI ' + liveTime + '</span>' : '';
   }
   const describe = (bar, index) => {
@@ -141,6 +145,7 @@ export function mountMarketChart(container, market) {
     request?.abort();
     request = null;
     clearTimeout(reconnectTimer);
+    if (config.stream) removeStream(interval);
     if (socket) {
       socket.onmessage = socket.onclose = null;
       socket.close();
@@ -157,9 +162,11 @@ export function mountMarketChart(container, market) {
     socket = new WebSocket(config.stream(interval));
     socket.onmessage = (event) => {
       if (streamInterval !== interval) return;
-      const k = JSON.parse(event.data).k;
+      const message = JSON.parse(event.data);
+      const k = message.k;
       if (!k) return;
-      lastTick = Date.now();
+      lastTick = message.E || Date.now();
+      reportStream(interval, lastTick);
       delayed = false;
       upsert({
         time: interval === '5m' ? k.t / 1000 + WIB_OFFSET : new Date(k.t).toISOString().slice(0, 10),
@@ -167,6 +174,7 @@ export function mountMarketChart(container, market) {
       });
     };
     socket.onclose = () => {
+      reportStream(streamInterval, null);
       socket = null;
       showLast();
       if (canvas.isConnected && !destroyed) reconnectTimer = setTimeout(connect, 5000);

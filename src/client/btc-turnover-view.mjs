@@ -105,7 +105,7 @@ function combinedSection(models, loading, renderChart) {
     rolling.trades!=null && whole(rolling.trades) + ' transaksi'].filter(Boolean).join(' · ') : '';
   const head = `<section class="btc-flow-combined"><h3 class="btc-col-title">Gabungan Spot + Perpetual</h3>
     <p class="btc-coverage">${venues} · BTCUSDT${rows.length ? ' · ' + historyCoverage(rows) : ''}${combined?.archive ? ' · Perpetual dari arsip harian' : ''}</p>`;
-  const totalTile = rolling ? tickerTile('Gabungan · Live 24 jam', rolling, tickerInfo)
+  const totalTile = rolling ? tickerTile('Gabungan · 24 jam', rolling, tickerInfo)
     : tile('Gabungan · 24 jam', '—', loading ? 'Memuat ticker…' : 'Menunggu ticker yang waktunya selaras');
   const liveTiles = tiles(totalTile + tickerTile(spotName + ' · 24 jam', spot?.rolling) +
     tickerTile(perpName + ' · 24 jam', perpetual?.rolling), 3, 'turnover-live');

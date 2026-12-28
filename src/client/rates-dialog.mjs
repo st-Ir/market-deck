@@ -1,3 +1,4 @@
+import { marketFetch as fetch } from './data-status.mjs';
 // Rates popups opened from the "Harian" rows of the IHSG market panel, on
 // /api/rates-id (TradingView daily history; BI-Rate from Trading Economics):
 // - SBN 10Y: the yield against IHSG (like the USD/IDR popup), BI-Rate, and the
