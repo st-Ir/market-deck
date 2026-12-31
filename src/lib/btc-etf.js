@@ -5,6 +5,7 @@
 // Flows settle T+1: today's row exists with null flows and is skipped.
 import { persistentStoreEnabled, readArchive, saveArchive } from './etf-store.mjs';
 import { readFile } from 'node:fs/promises';
+import { normalizeFundRow } from './etf-symbols.mjs';
 import snapshot from '@/data/btc-etf.json';
 import { marketCachePath, writeMarketCache } from '@/lib/market-cache';
 
@@ -33,13 +34,13 @@ async function readStore() {
   const points = new Map(snapshot.points.map(row => [row.date, row]));
   try {
     const store = JSON.parse(await readFile(STORE, 'utf8'));
-    if (Array.isArray(store?.points)) for (const row of store.points) points.set(row.date, row);
+    if (Array.isArray(store?.points)) for (const row of store.points) points.set(row.date, normalizeFundRow(row));
   } catch {
     // Use the bundled snapshot when the cache is missing or unreadable.
   }
   if (persistentStoreEnabled()) {
     try {
-      for (const row of await readArchive()) points.set(row.date, row);
+      for (const row of await readArchive()) points.set(row.date, normalizeFundRow(row));
     } catch (error) {
       console.warn('[btc-etf] arsip persisten gagal dibaca', error.message);
     }
@@ -83,9 +84,16 @@ export async function liveBtcEtf() {
   ]);
   const tickers = [...new Set(list.map((f) => f.ticker).filter((ticker) => /^[A-Z0-9]{1,8}$/.test(ticker)))];
   const histories = await Promise.all(tickers.map((ticker) => soso(`/etfs/${ticker}/history`).catch(() => [])));
-  const byFund = new Map(tickers.map((ticker, i) => [ticker, new Map(histories[i].map((row) => [row.date, row]))]));
+  const byFund = new Map();
+  // Keep provider symbols for HTTP requests, use a single series in the UI.
+  for (const ticker of [...tickers].sort((a,b) => Number(a === 'TBIT') - Number(b === 'TBIT'))) {
+    const key = ticker === 'ARKB' ? 'TBIT' : ticker;
+    const series = byFund.get(key) ?? new Map();
+    for (const row of histories[tickers.indexOf(ticker)]) series.set(row.date, row);
+    byFund.set(key, series);
+  }
   // Keep the snapshot's column order; funds new to the list go at the end.
-  const funds = [...snapshot.funds.filter((f) => tickers.includes(f)), ...tickers.filter((t) => !snapshot.funds.includes(t))];
+  const funds = [...snapshot.funds.filter((f) => byFund.has(f)), ...[...byFund.keys()].filter((t) => !snapshot.funds.includes(t))];
 
   const live = summary
     .filter((row) => num(row.total_net_inflow) !== null)

@@ -28,29 +28,49 @@ export function sessionProgress(date, time) {
 
 // { state: 'open' | 'break' | 'pre' | 'closed' | 'holiday', label }
 // https://www.bankmandiri.co.id/informasi-libur-bursa (KSEI, Dec 2026 / Jan 2027)
-const holidays = new Set(['2026-12-24', '2026-12-25', '2026-12-31', '2027-01-01', '2027-01-05']);
+// Jadwal BEI 2027: Peng-00169/BEI.POP/09-2026 dan penyesuaian Peng-00171,
+// sebagaimana dirujuk https://www.pintu.co.id/blog/libur-bursa-saham dan
+// dikonfirmasi daftar publikasi Ajaib & Bareksa (29 Des 2026).
+// Tinjau perubahan pengumuman BEI sebelum memperpanjang cakupan.
+const holidays = new Set([
+  '2026-12-24', '2026-12-25', '2026-12-31',
+  '2027-01-01', '2027-01-05', '2027-02-05',
+  '2027-03-08', '2027-03-09', '2027-03-10', '2027-03-11', '2027-03-12', '2027-03-15',
+  '2027-03-25', '2027-03-26',
+  '2027-05-06', '2027-05-17', '2027-05-18', '2027-05-19', '2027-05-20',
+  '2027-06-01', '2027-08-17', '2027-12-24', '2027-12-31',
+]);
+
+export function nextTradingDate(date, blocked = holidays, through = '2027-12-31') {
+  // Bounded search; never guess Monday when a closure spans several weeks.
+  for (let i = 1; i <= 366; i++) {
+    const next = new Date(Date.parse(date + 'T00:00:00Z') + i * 86400000);
+    const day = next.toISOString().slice(0, 10);
+    if (day > through) break;
+    if (next.getUTCDay() >= 1 && next.getUTCDay() <= 5 && !blocked.has(day)) return day;
+  }
+  return null;
+}
 export function marketStatus({ holiday = false } = {}, ms = Date.now()) {
   const now = jakartaNow(ms);
   holiday ||= holidays.has(now.date);
   const nextOpenDay = () => {
-    let d = now.weekday;
-    for (let i = 1; i <= 7; i++) {
-      d = (now.weekday + i) % 7;
-      const date = new Date(Date.parse(now.date) + i * 86400000).toISOString().slice(0, 10);
-      if (d >= 1 && d <= 5 && !holidays.has(date)) return i === 1 ? 'besok' : DAYS[d];
-    }
-    return 'Senin';
+    const date = nextTradingDate(now.date);
+    if (!date) return 'jadwal buka belum diketahui';
+    const weekday = new Date(date + 'T00:00:00Z').getUTCDay();
+    const tomorrow = Date.parse(date) - Date.parse(now.date) === 86400000;
+    return 'buka ' + (tomorrow ? 'besok' : DAYS[weekday]) + ' 09:00';
   };
   const until = (minutes) => {
     const left = minutes - now.minutes;
     return left >= 60 ? Math.floor(left / 60) + ' j ' + (left % 60) + ' mnt lagi' : left + ' mnt lagi';
   };
-  if (now.weekday === 0 || now.weekday === 6) return { state: 'closed', label: 'Pasar tutup · buka ' + nextOpenDay() + ' 09:00' };
+  if (now.weekday === 0 || now.weekday === 6) return { state: 'closed', label: 'Pasar tutup · ' + nextOpenDay() };
   const [[s1, e1], [s2, e2]] = sessionsFor(now.weekday);
-  if (holiday) return { state: 'holiday', label: 'Libur bursa · buka ' + nextOpenDay() + ' 09:00' };
+  if (holiday) return { state: 'holiday', label: 'Libur bursa · ' + nextOpenDay() };
   if (now.minutes < s1) return { state: 'pre', label: 'Belum buka · Sesi I ' + hhmm(s1) + ' · ' + until(s1) };
   if (now.minutes < e1) return { state: 'open', label: 'Sesi I berjalan · tutup ' + hhmm(e1) };
   if (now.minutes < s2) return { state: 'break', label: 'Istirahat · Sesi II buka ' + hhmm(s2) + ' · ' + until(s2) };
   if (now.minutes < e2) return { state: 'open', label: 'Sesi II berjalan · tutup ' + hhmm(e2) };
-  return { state: 'closed', label: 'Pasar tutup · buka ' + nextOpenDay() + ' 09:00' };
+  return { state: 'closed', label: 'Pasar tutup · ' + nextOpenDay() };
 }

@@ -17,12 +17,25 @@ const stamp = time => Number.isFinite(time) ? clock.format(time) + ' WIB' : '—
 
 export function classify(row, now = Date.now(), open = marketStatus().state === 'open') {
   if (!row || row.missing) return 'Unavailable';
-  if (row.failed || row.stale || now - row.checked > row.limit * 2) return 'Stale';
+  if (row.failed || row.stale) return 'Stale';
+  if (row.key === 'economic-calendar') {
+    // A planned calendar is a published schedule, not an intraday quote.
+    // The stated coverage date is inclusive in the dashboard's WIB calendar.
+    const through = /^\d{4}-\d{2}-\d{2}$/.test(row.coverageThrough || '')
+      ? Date.parse(row.coverageThrough + 'T00:00:00+07:00') + 86400000 : NaN;
+    return Number.isFinite(through) && now < through ? 'Delayed' : 'Stale';
+  }
+  if (now - row.checked > row.limit * 2) return 'Stale';
   if (intraday.has(row.key) && !open) return 'Market Closed';
   if (row.observed && now - row.observed > row.limit * 2) return 'Stale';
   if (row.delay || history.has(row.key) || now - row.checked > row.limit ||
       (row.observed && now - row.observed > row.limit)) return 'Delayed';
   return 'Live';
+}
+
+export function sourceReading(key, part = '') {
+  const row = sources.get(key + '/' + part);
+  return row ? { ...row } : undefined;
 }
 
 export function sourceState(key, part = '') {
@@ -72,7 +85,7 @@ function render() {
   }
 }
 
-function record(key, data) {
+export function recordSource(key, data) {
   const previous = [...sources.entries()].filter(([,row]) => row.key === key);
   if (!data || data.status === 'unavailable') {
     if (!previous.length) sources.set(key + '/', { key, name: names[key] || key.toUpperCase(), missing:true });
@@ -80,32 +93,35 @@ function record(key, data) {
     render();
     return;
   }
-  if (key === 'btc-ticker' && (!data.lastPrice || !Number.isFinite(data.closeTime))) return record(key, null);
-  if (key !== 'btc-ticker' && data.schema !== 1 && !data.generatedAt && !data.refreshedAt) return record(key, null);
+  if (key === 'btc-ticker' && (!data.lastPrice || !Number.isFinite(data.closeTime))) return recordSource(key, null);
+  if (key !== 'btc-ticker' && data.schema !== 1 && !data.generatedAt && !data.refreshedAt) return recordSource(key, null);
   const checked = Date.parse(data.lastSuccessAt || data.refreshedAt || data.generatedAt) || data.closeTime || Date.now();
   const parts = data.quotes && key === 'context-prices' ? Object.entries(data.quotes)
     : key === 'macro-id' ? data.items.map(item => [item.key,item])
     : key === 'macro-scores' ? Object.entries(data.models)
-    : key === 'economic-calendar' ? data.sources.map(item => [item.id,item]) : [];
+    : key === 'economic-calendar' ? (data.sources || []).map(item => [item.id,item]) : [];
   for (const [id] of previous) sources.delete(id);
   if (!parts.length) parts.push(['',data]);
   for (const [part,item] of parts) {
     const id = key + '/' + part;
     const prior = previous.find(([old]) => old === id)?.[1];
-    const stale = data.stale || ['snapshot','archive','stale'].includes(data.delivery);
+    const scheduled = key === 'economic-calendar';
+    const stale = data.stale || data.delivery === 'stale' || (item.status === 'stale' || item.state === 'stale') ||
+      (!scheduled && ['snapshot','archive'].includes(data.delivery));
     const observed = Date.parse(item.observedAt) || data.closeTime ||
       (typeof item.asOf === 'string' && item.asOf.includes('T') ? Date.parse(item.asOf) : Date.parse(item.checkedAt));
     const period = item.asOf || item.released || item.coverageThrough || item.date || data.bars?.at(-1)?.time || data.points?.at(-1)?.date;
-    const unavailable = item.status === 'unavailable' || item.value === null;
+    const unavailable = item.status === 'unavailable' || item.state === 'unavailable' || item.value === null;
     const label = item.label || item.name || part.toUpperCase() || names[key] || key.replaceAll('-',' ').toUpperCase();
     const source = item.source || data.source || data.symbol;
     sources.set(id, {
       key, name: label + (typeof source === 'string' ? ' · ' + source : ''),
       missing: unavailable,
+      coverageThrough: scheduled ? item.coverageThrough : undefined,
       checked, observed, stale, delay: item.delayMinutes || item.status === 'partial' ||
         (key === 'macro-id' && !item.live) || (key.startsWith('ihsg-ohlc') && !data.liveTime),
       period: observed && !item.coverageThrough ? stamp(observed) : typeof period === 'number' ? stamp((period - 25200)*1000) : period,
-      success: unavailable ? prior?.success : stale ? Date.parse(data.lastSuccessAt || item.checkedAt) || prior?.success || Date.parse(data.generatedAt) : checked,
+      success: scheduled ? Date.parse(item.checkedAt) : unavailable ? prior?.success : stale ? Date.parse(data.lastSuccessAt || item.checkedAt) || prior?.success || Date.parse(data.generatedAt) : checked,
       limit: Math.max(key === 'idx-live' || key === 'btc-ticker' ? 60000 : 120000, data.refreshAfterMs || 0),
     });
   }
@@ -140,9 +156,9 @@ export async function marketFetch(url, options) {
   try {
     response = await globalThis.fetch(url, options);
     const data = response.ok ? await response.clone().json() : null;
-    if (version === versions.get(key)) record(key, data);
+    if (version === versions.get(key)) recordSource(key, data);
   } catch (error) {
-    if (version === versions.get(key) && error.name !== 'AbortError') record(key, null);
+    if (version === versions.get(key) && error.name !== 'AbortError') recordSource(key, null);
     if (!response) throw error;
   }
   return response;

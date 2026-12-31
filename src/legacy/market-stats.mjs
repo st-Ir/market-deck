@@ -1,11 +1,13 @@
 import { marketFetch as fetch } from '../client/data-status.mjs';
+import { watchBei } from '../client/bei-snapshots.mjs';
+import { marketStatus } from '../client/market-hours.mjs';
 import {marketStatsView,barLayout} from './market-stats-data.mjs';
 import {vixContext} from './metric-history-data.mjs';
 import {createMetricDetails} from './metric-details.mjs';
 import {turnoverView} from './turnover-data.mjs';
 import {iconMarkup} from './ui-icons.mjs';
 import {foreignReadingState} from './foreign-flow-data.mjs';
-const host=document.getElementById('market-snapshot');let period='daily',valuePeriod='daily',data,loading,dataError=false,vixData,vixLoading=false,vixError=false,turnoverData,turnoverLoading=false,turnoverError=false;
+const host=document.getElementById('market-snapshot');let period='daily',valuePeriod='daily',data,dataError=false,vixData,vixLoading=false,vixError=false,turnoverData,turnoverError=false;
 const details=createMetricDetails(kind=>kind==='vix'?vixData:kind==='turnover'?turnoverData:kind==='foreign-net'?data:null,kind=>kind==='vix'?vixError:kind==='turnover'?turnoverError:dataError);
 const number=new Intl.NumberFormat('id-ID',{maximumFractionDigits:2}),percentage=new Intl.NumberFormat('id-ID',{maximumFractionDigits:1});
 const day=date=>new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));
@@ -25,8 +27,8 @@ function card(kind,value,delta,date,rows,field,diverging,asOf=data?.asOf){
  const el=host.querySelector('[data-metric="'+kind+'"]');if(!el)return;
  const amount=money(value);el.querySelector('.metric-value').replaceChildren(document.createTextNode(amount.value),Object.assign(document.createElement('span'),{textContent:' '+amount.unit}));
  el.querySelector('.metric-value').style.color=diverging&&value<0?'var(--pink)':'var(--text)';
- const change=el.querySelector('.metric-delta');change.replaceChildren(document.createTextNode(delta===null?'—':(delta>0?'+':'')+percentage.format(delta)+'%'),Object.assign(document.createElement('small'),{textContent:' Δ20H'}));change.style.color=delta===null?'var(--muted)':delta>=0?'var(--cyan)':'var(--pink)';
- el.querySelector('.metric-date').textContent='Rp · '+date;
+ const change=el.querySelector('.metric-delta');change.replaceChildren(document.createTextNode(delta===null?'—':(delta>0?'+':'')+percentage.format(delta)+'%'),Object.assign(document.createElement('small'),{textContent:' Δ20H'}));delete change.dataset.feedState;change.removeAttribute('title');change.style.color=delta===null?'var(--muted)':delta>=0?'var(--cyan)':'var(--pink)';
+ el.querySelector('.metric-date').textContent='Rp · '+date;el.querySelector('.metric-date').removeAttribute('title');
  el.setAttribute('data-date',asOf);plot(el.querySelector('.metric-spark'),rows,field,diverging);
 }
 function draw(){
@@ -36,7 +38,7 @@ function draw(){
  if(state==='official'){
   const view=marketStatsView(data.points,period);if(!view)return;svg.removeAttribute('hidden');
   const range=period==='weekly'&&view.flow.from!==view.flow.to?day(view.flow.from)+'–'+day(view.flow.to):day(view.flow.to);
-  card('foreign-net',view.flow.value,view.flowDelta,range,view.flowBars,'value',true);el.dataset.source='BEI';if(data.method==='estimate'){const date=el.querySelector('.metric-date'),today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta'}).format(new Date()),weekday=![0,6].includes(new Date(today+'T00:00:00Z').getUTCDay()),pending=period==='daily'&&weekday&&view.flow.to<today&&document.getElementById('market-status')?.dataset.state!=='holiday';date.textContent='BEI est. · '+range+(pending?' · hari ini ±16.30':' · EOD');date.title='BEI menerbitkan data asing (ringkasan saham) setelah bursa tutup, sekitar 16.15–17.00 WIB. Tidak ada data asing intraday atau per sesi dari BEI.'}
+  card('foreign-net',view.flow.value,view.flowDelta,range,view.flowBars,'value',true);el.dataset.source='BEI';if(data.method==='estimate'){const date=el.querySelector('.metric-date'),today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta'}).format(new Date()),weekday=![0,6].includes(new Date(today+'T00:00:00Z').getUTCDay()),pending=period==='daily'&&weekday&&view.flow.to<today&&marketStatus().state!=='holiday';date.textContent='BEI est. · '+range+(pending?' · hari ini ±16.30':' · EOD');date.title='BEI menerbitkan data asing (ringkasan saham) setelah bursa tutup, sekitar 16.15–17.00 WIB. Tidak ada data asing intraday atau per sesi dari BEI.'}
  }else{
   svg.replaceChildren();svg.setAttribute('hidden','');el.querySelector('.metric-delta').innerHTML='— <small>Δ20H</small>';el.querySelector('.metric-delta').style.color='var(--muted)';el.querySelector('.metric-delta').title='Riwayat pembanding dengan cakupan yang sama belum tersedia';
   el.querySelector('.metric-value').textContent='—';el.querySelector('.metric-value').style.color='var(--muted)';el.querySelector('.metric-date').textContent=period==='weekly'?'Pekan terbaru belum tersedia':'Menunggu data harian';el.removeAttribute('data-date');el.dataset.source='unavailable';
@@ -72,19 +74,14 @@ function drawTurnover(){
  draw();
  document.dispatchEvent(new CustomEvent('market-deck:turnover-drawn'));
 }
-async function loadTurnover(){
- if(host.dataset.market!=='ihsg')return;drawTurnover();if(turnoverLoading)return;turnoverLoading=true;
- try{const response=await fetch('/api/idx-turnover');if(!response.ok)throw new Error();const result=await response.json();if(result.schema!==1||result.unit!=='IDR'||!result.points?.length)throw new Error();turnoverData=result;turnoverError=false;drawTurnover()}
- catch{turnoverError=true;if(!turnoverData){const label=host.querySelector('[data-metric="turnover"] .metric-date');if(label)label.textContent='Data BEI belum tersedia'}}
- finally{turnoverLoading=false;details.refresh()}
-}
-async function load(){
- if(host.dataset.market!=='ihsg')return;draw();
- if(loading)return;loading=true;
- try{const response=await fetch('/api/idx-summary');if(!response.ok)throw new Error();const result=await response.json();if(result.schema!==1||!Array.isArray(result.points)||result.unit!=='IDR')throw new Error();data=result;dataError=false;draw()}
- catch{dataError=true;draw()}
- finally{loading=false;details.refresh()}
-}
+watchBei('idx-turnover',(snapshot,failed)=>{
+ turnoverData=snapshot;turnoverError=failed;drawTurnover();
+ if(failed&&!turnoverData){const label=host.querySelector('[data-metric="turnover"] .metric-date');if(label)label.textContent='Data BEI belum tersedia'}
+ details.refresh();
+});
+watchBei('idx-summary',(snapshot,failed)=>{
+ data=snapshot;dataError=failed;draw();details.refresh();
+});
 function drawVix(){
  if(host.dataset.market!=='ihsg'||!vixData)return;const el=host.querySelector('[data-metric="vix"]');if(!el)return;
  const context=vixContext(vixData.points);el.querySelector('.metric-value').textContent=number.format(context.last.close);
@@ -104,4 +101,5 @@ host.addEventListener('click',event=>{
  if(event.target.closest('#turnover-period')){valuePeriod=valuePeriod==='daily'?'monthly':'daily';drawTurnover();return}
  const button=event.target.closest('[data-open-metric]');if(button)details.open(button.dataset.openMetric,button,button.closest('.snapshot-stat'));
 });
-document.addEventListener('market-deck:market',()=>{load();loadTurnover()});load();loadTurnover();setInterval(()=>{load();loadTurnover()},60000);
+document.addEventListener('market-deck:market',()=>{draw();drawTurnover()});
+document.addEventListener('market-deck:turnover-refresh',drawTurnover);

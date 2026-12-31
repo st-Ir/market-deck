@@ -1,4 +1,4 @@
-import { marketFetch as fetch } from './data-status.mjs';
+import { watchBei } from './bei-snapshots.mjs';
 // Foreign-flow dialog for the NET ASING card, from /api/idx-summary (BEI daily
 // stock summary; rupiah estimated from foreign volume × regular VWAP). It reads:
 // - flow: daily net, running cumulative net, MA5, 5/20-session sums and streaks;
@@ -37,6 +37,7 @@ let followEnd = true;
 let hoverIndex = null;
 let opener = null;
 let topWindow = 5;
+let historyFailed = false;
 
 function analyse(points) {
   const out = points.map((p) => ({ ...p }));
@@ -227,6 +228,8 @@ function drawDialog() {
   const div = divergence(last);
   body.innerHTML =
     '<p class="fx-coverage">Ringkasan saham BEI · seluruh saham · pasar reguler · ' + rows.length + ' sesi (' + day(rows[0].date, true) + ' – ' + day(last.date, true) + ') · rupiah diestimasi dari volume asing × VWAP</p>' +
+    (historyFailed ? '<p class="fx-method">Pembaruan BEI gagal atau lebih lama; menampilkan riwayat terakhir yang diterima.</p>' : '') +
+    (document.querySelector('[data-metric="foreign-net"]')?.dataset.status === 'unavailable' ? '<p class="fx-method">Kartu utama menahan pembacaan karena sesi pembanding belum tersedia. Detail dan CSV tetap memakai periode riwayat di atas.</p>' : '') +
     '<div class="metric-detail-summary fx-summary">' +
       tile('Net ' + day(last.date), money(last.netForeign), last.z === null ? 'beli ' + money(last.foreignBuy).replace('+', '') : 'z ' + two.format(last.z) + (Math.abs(last.z) >= EXTREME_Z ? ' · ekstrem' : ''), tone(last.netForeign)) +
       tile('Net 5 sesi', money(last.sum5), 'IHSG ' + (last.ihsg5 === null ? '—' : pct.format(last.ihsg5) + '%'), tone(last.sum5)) +
@@ -272,17 +275,14 @@ body.addEventListener('pointermove', (event) => {
 });
 body.addEventListener('pointerleave', () => { if (hoverIndex !== null) { hoverIndex = null; drawCharts(); } });
 
-async function load() {
-  try {
-    const response = await fetch('/api/idx-summary');
-    if (!response.ok) throw new Error();
-    const result = await response.json();
-    if (result.schema !== 1 || !result.points?.length) throw new Error();
-    const before = rows.length;
-    rows = analyse(result.points);
-    if (!view) view = presetView(DEFAULT_RANGE);
-    else if (followEnd && rows.length !== before) view = panWindow(view, bounds(), (rows.length - 1 - view.end) / (view.end - view.start));
-  } catch {}
+function update(snapshot, failed) {
+  historyFailed = failed;
+  if (!snapshot) return;
+  const before = rows.length;
+  rows = analyse(snapshot.points);
+  if (!view) view = presetView(DEFAULT_RANGE);
+  else if (followEnd && rows.length !== before) view = panWindow(view, bounds(), (rows.length - 1 - view.end) / (view.end - view.start));
+  hoverIndex = null;
   drawDialog();
 }
 
@@ -315,5 +315,5 @@ dialog.addEventListener('click', (event) => {
   if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
 });
 
-load();
-setInterval(load, 60000);
+watchBei('idx-summary', update);
+watchBei('idx-turnover', () => drawDialog());
