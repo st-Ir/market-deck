@@ -1,4 +1,5 @@
-import { marketFetch as fetch, sourceState } from './data-status.mjs';
+import { sourceState } from './data-status.mjs';
+import { watchBei, usableLiveTurnover } from './bei-snapshots.mjs';
 // During the BEI session the NILAI TRANSAKSI card shows the live regular-market
 // value from /api/idx-live instead of yesterday's end-of-day total, until BEI
 // publishes the day's summary. Negotiated trades are not in the live feed.
@@ -12,7 +13,7 @@ function overlay() {
   if (!card || !live) return;
   const daily = document.getElementById('turnover-period')?.dataset.period !== 'monthly';
   const eodDate = card.getAttribute('data-date');
-  if (!daily || !eodDate || live.date <= eodDate) {
+  if (!daily || !eodDate || !usableLiveTurnover(live, eodDate)) {
     delete card.querySelector('.metric-delta').dataset.feedState;
     return;
   }
@@ -26,22 +27,17 @@ function overlay() {
   delta.style.color = '';
   delta.title = 'Nilai sesi berjalan belum sebanding dengan sesi penuh; Δ20H kembali setelah ringkasan BEI terbit.';
   const date = card.querySelector('.metric-date');
-  date.textContent = live.time + ' WIB · reguler · ' + t.advancers + '↑ ' + t.decliners + '↓';
+  date.textContent = live.date + ' · ' + live.time + ' WIB · reguler · ' + t.advancers + '↑ ' + t.decliners + '↓';
   date.title = 'Nilai transaksi pasar reguler sejauh ini (' + t.stocks + ' saham, ' + t.frequency.toLocaleString('id-ID') + ' transaksi). Negosiasi belum termasuk.';
 }
 
-async function load() {
-  try {
-    const response = await fetch('/api/idx-live', { signal: AbortSignal.timeout(14000) });
-    if (!response.ok) throw new Error();
-    const result = await response.json();
-    if (result.schema === 1 && result.turnover) live = result;
-  } catch { if (live) live.stale = true; }
-  overlay();
+function redraw() {
+  document.dispatchEvent(new CustomEvent('market-deck:turnover-refresh'));
 }
-
-document.addEventListener('market-deck:status-idx-live', overlay);
+document.addEventListener('market-deck:status-idx-live', redraw);
 document.addEventListener('market-deck:turnover-drawn', overlay);
-document.addEventListener('market-deck:market', () => setTimeout(overlay, 0));
-load();
-setInterval(load, 15000);
+document.addEventListener('market-deck:market', () => setTimeout(redraw, 0));
+watchBei('idx-live', snapshot => {
+  live = snapshot;
+  redraw();
+});

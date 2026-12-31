@@ -1,4 +1,4 @@
-import { marketFetch as fetch } from './data-status.mjs';
+import { watchBei, usableLiveTurnover } from './bei-snapshots.mjs';
 // Turnover momentum dialog for the NILAI TRANSAKSI card, from /api/idx-turnover
 // (BEI daily stock + index summary). Besides history it reads:
 // - RVOL: regular-market turnover vs the mean of the previous 20 sessions (today
@@ -39,6 +39,8 @@ let followEnd = true;
 let hoverIndex = null;
 let opener = null;
 let liveFeed = null;
+let history = null;
+let historyFailed = false;
 
 // Today's session so far, appended after the completed sessions.
 function liveRow(feed, history) {
@@ -264,6 +266,7 @@ function drawDialog() {
   const spikes = done.filter((p) => p.rvol >= SPIKE || p.block).slice(-10).reverse();
   body.innerHTML =
     '<p class="fx-coverage">Ringkasan saham & indeks BEI · ' + done.length + ' sesi (' + day(done[0].date, true) + ' – ' + day(last.date, true) + ') · nilai = reguler + negosiasi' + (now ? ' · <span class="tv-live">Sesi ' + now.time + ' WIB</span> dari feed BEI' : '') + '</p>' +
+    (historyFailed ? '<p class="fx-method">Pembaruan BEI gagal atau lebih lama; menampilkan riwayat terakhir yang diterima.</p>' : '') +
     '<div class="metric-detail-summary fx-summary">' +
       (now
         ? tile('Sesi berjalan · ' + now.time + ' WIB', T(now.base), 'reguler · ' + whole.format(now.progress * 100) + '% waktu perdagangan · ' + now.advancers + '↑ ' + now.decliners + '↓') +
@@ -305,20 +308,14 @@ body.addEventListener('pointermove', (event) => {
 });
 body.addEventListener('pointerleave', () => { if (hoverIndex !== null) { hoverIndex = null; drawCharts(); } });
 
-async function load() {
-  try {
-    const live = await fetch('/api/idx-live').then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    liveFeed = live?.schema === 1 && !live.stale ? live : null;
-    const response = await fetch('/api/idx-turnover');
-    if (!response.ok) throw new Error();
-    const result = await response.json();
-    if (result.schema !== 1 || !result.points?.length) throw new Error();
-    const before = rows.length;
-    rows = analyse(result.points);
-    if (liveFeed && liveFeed.date > rows.at(-1).date && liveFeed.turnover) rows.push(liveRow(liveFeed, rows));
-    if (!view) view = presetView(DEFAULT_RANGE);
-    else if (followEnd && rows.length !== before) view = panWindow(view, bounds(), (rows.length - 1 - view.end) / (view.end - view.start));
-  } catch {}
+function update() {
+  if (!history) return;
+  const before = rows.length;
+  rows = analyse(history.points);
+  if (usableLiveTurnover(liveFeed, rows.at(-1).date)) rows.push(liveRow(liveFeed, rows));
+  if (!view) view = presetView(DEFAULT_RANGE);
+  else if (followEnd && rows.length !== before) view = panWindow(view, bounds(), (rows.length - 1 - view.end) / (view.end - view.start));
+  hoverIndex = null;
   drawDialog();
 }
 
@@ -348,5 +345,5 @@ dialog.addEventListener('click', (event) => {
   if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
 });
 
-load();
-setInterval(load, 15000);
+watchBei('idx-turnover', (snapshot, failed) => { history = snapshot; historyFailed = failed; update(); });
+watchBei('idx-live', snapshot => { liveFeed = snapshot; update(); });

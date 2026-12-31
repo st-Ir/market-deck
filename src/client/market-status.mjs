@@ -3,6 +3,7 @@ import { marketFetch as fetch, sourceState } from './data-status.mjs';
 // istirahat, belum buka, tutup, libur; the full text is the tooltip) and the
 // latest price with today's change. IHSG from the BEI live feed (/api/idx-live),
 // Bitcoin from Binance's public 24 h ticker, both every 15 s.
+import { watchBei } from './bei-snapshots.mjs';
 import { flashValue } from './flash.mjs';
 import { marketStatus } from './market-hours.mjs';
 
@@ -45,7 +46,8 @@ function render() {
 }
 
 async function load() {
-  const key = bitcoinView() ? 'bitcoin' : 'ihsg';
+  if (!bitcoinView()) return;
+  const key = 'bitcoin';
   const signal = AbortSignal.timeout(14000);
   try {
     if (key === 'bitcoin') {
@@ -53,18 +55,19 @@ async function load() {
       if (!t?.lastPrice || !Number.isFinite(t.closeTime)) throw new Error();
       const stamp = new Date(t.closeTime).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
       quotes.bitcoin = { at: t.closeTime, stamp, value: Number(t.lastPrice), change: Number(t.priceChangePercent) };
-    } else {
-      const live = await fetch('/api/idx-live', { signal }).then((r) => (r.ok ? r.json() : null));
-      if (!live || live.stale) throw new Error();
-      const c = live?.indices?.COMPOSITE;
-      const at = Date.parse(live.date + 'T' + live.time + ':00+07:00');
-      if (!c?.current || !Number.isFinite(at)) throw new Error();
-      quotes.ihsg = { at, stamp: live.date + ' ' + live.time, value: c.current, change: c.percent };
     }
     failed[key] = false;
   } catch { failed[key] = true; }
   render();
 }
+
+watchBei('idx-live', (live, failedRead) => {
+  const c = live?.indices?.COMPOSITE;
+  const at = live ? Date.parse(live.date + 'T' + live.time + ':00+07:00') : NaN;
+  failed.ihsg = !!(failedRead || live?.stale || !c?.current || !Number.isFinite(at));
+  if (!failed.ihsg) quotes.ihsg = { at, stamp: live.date + ' ' + live.time, value: c.current, change: c.percent };
+  render();
+});
 
 document.addEventListener('market-deck:market', () => setTimeout(() => { render(); load(); }, 0));
 render();

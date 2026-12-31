@@ -35,7 +35,7 @@ function btcCombinedFlow(){
  const first=etf[0].date,lastDay=etf.at(-1).date,days=new Map();
  for(const p of spot)if(p.date>=first&&p.date<=lastDay)days.set(p.date,{date:p.date,etf:0,spot:p.net});
  for(const p of etf){const d=days.get(p.date)||{date:p.date,etf:0,spot:null};d.etf=p.net;days.set(p.date,d)}
- return {label:'ETF + Spot',points:[...days.values()].sort((x,y)=>x.date.localeCompare(y.date)).map(d=>({...d,net:d.etf+(d.spot||0)}))};
+ return {label:data.etf.delivery==='feed'?'ETF + Spot':'ETF (arsip) + Spot',points:[...days.values()].sort((x,y)=>x.date.localeCompare(y.date)).map(d=>({...d,net:d.etf+(d.spot||0)}))};
 }
 function drawCards(){
  if(host.dataset.market!=='bitcoin')return;
