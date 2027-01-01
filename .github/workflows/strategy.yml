@@ -1,0 +1,63 @@
+name: SMC forward log
+on:
+  schedule:
+    - cron: '3,18,33,48 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/strategy.yml', 'src/lib/forward.mjs', 'src/lib/strategy-runner.mjs', 'scripts/run-strategy.mjs']
+  pull_request:
+    paths: ['.github/workflows/strategy.yml', 'src/lib/forward.mjs', 'src/lib/strategy-runner.mjs', 'scripts/run-strategy.mjs']
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/run-strategy.mjs
+
+  record:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    concurrency:
+      group: smc-strategy-log
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Restore journal without checking out or running code from the data branch
+        run: |
+          mkdir -p .cache
+          existing=$(git ls-remote --heads origin refs/heads/strategy-data)
+          if [ -n "$existing" ]; then
+            git fetch --no-tags --depth=1 origin refs/heads/strategy-data
+            git rev-parse FETCH_HEAD > .cache/previous
+            git show FETCH_HEAD:forward.json > .cache/strategy.json
+          fi
+      - run: node scripts/run-strategy.mjs
+      - name: Publish observations on a separate data-only branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          journal=$(git hash-object -w .cache/strategy.json)
+          config=$(echo '{"git":{"deploymentEnabled":false}}' | git hash-object -w --stdin)
+          tree=$(printf '100644 blob %s\tforward.json\n100644 blob %s\tvercel.json\n' "$journal" "$config" | git mktree)
+          parent=()
+          if [ -s .cache/previous ]; then parent=(-p "$(cat .cache/previous)"); fi
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m "Record SMC observations $(date -u +%FT%RZ)")
+          git push origin "$commit:refs/heads/strategy-data"

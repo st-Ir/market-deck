@@ -25,6 +25,19 @@ npm run build && npm start
 
 Dua route group punya root layout sendiri, jadi pindah antara `/` dan `/trading` adalah navigasi halaman penuh — sama seperti prototype.
 
+## Hasil strategi di /trading
+
+Buka **Hasil strategi → Otomatis** untuk jurnal bersama atau **Pindaian saya** untuk hasil pemindaian di browser ini. Keduanya menampilkan 90 hari terakhir dan dihitung terpisah. Catatan pribadi tetap di localStorage. Tab hasil meminta pembaruan setiap menit saat dibuka.
+
+- Pemindaian menggunakan candle M15 tertutup dari Binance Spot dan Yahoo Finance untuk saham IDX. Setiap batch mencatat sinyal terbaru dengan bias H1 atau H4 saat bias, sweep, MSS, dan retest pertama OB/FVG terpenuhi (≥ 4/6). Filter tampilan tidak mengubah pencatatan. Data lama dan tertunda dilewati.
+- Kunci satu setup terdiri dari pasar, simbol, arah dan waktu sweep. Skor saat pertama terdeteksi disimpan apa adanya. Sinyal yang berkembang dari 4/6 menjadi 6/6 tetap masuk kelompok 4/6. Saat membandingkan kelompok, perhatikan jumlah observasi yang sudah terukur.
+- Acuan adalah penutupan M15 pertama sesudah deteksi. Hasil pada 1, 4 dan 16 candle dihitung dengan 100 × (harga akhir − acuan) / acuan, dengan tanda dibalik untuk bearish. Persentase searah memakai jumlah perubahan positif dibagi seluruh hasil terukur, termasuk yang datar. Tidak ada transaksi uang atau biaya yang dimodelkan.
+- Waktu mengikuti slot perdagangan, termasuk jeda dan libur BEI sesuai kalender aplikasi. Periode yang tidak terpindai tidak membuat sinyal susulan. Harga yang hilang hanya dapat diisi dengan penutupan pada waktu yang tepat untuk setup yang sudah tersimpan. Setelah sembilan hari dari slot terakhir, observasi yang masih kosong dibiarkan kosong. Ketersediaan bergantung pada riwayat sumber.
+- Workflow **SMC forward log** memulai pencatatan saat perubahan masuk ke main. Jadwal berikutnya pada menit 03, 18, 33 dan 48 setiap jam. [GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) dapat menunda atau melewatkan jadwal. Periksa waktu jurnal di halaman dan gunakan Run workflow pada main untuk memicu ulang. GitHub perlu mengizinkan Actions menulis ke cabang data. Saat PR diuji, job preview hanya melakukan pemindaian sementara.
+- Workflow menyimpan forward.json di cabang publik strategy-data yang terpisah dari kode, tanpa kredensial bursa atau data pengguna. Riwayat commit menyimpan versi sebelumnya. Endpoint GET /api/strategy hanya membaca jurnal. [Deployment Vercel otomatis](https://vercel.com/docs/project-configuration/git-configuration) dinonaktifkan pada cabang data. Jeda cache sumber dapat membuat tampilan terlambat beberapa menit.
+
+Untuk pengujian lokal, jalankan `npm run strategy` sekali per siklus. Perintah ini memperbarui `.cache/strategy.json`. Jalankan server dengan `STRATEGY_LOCAL=1` agar endpoint membaca jurnal tersebut. Tanpa pengaturan ini server membaca jurnal publik.
+
 ## Data
 
 Endpoint **live** (cache server singkat; widget di halaman memuat ulang tiap 60 detik). Saat pembaruan gagal, cache diberi label `stale` hingga usia empat kali TTL. Setelah itu server mencoba arsip atau snapshot yang tersedia, lalu HTTP 503 jika kosong.

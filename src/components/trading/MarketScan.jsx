@@ -1,5 +1,6 @@
 'use client';
 
+import { requestScan as request, recordScan } from '@/client/strategy-journal.mjs';
 import { useEffect, useRef, useState } from 'react';
 
 const patterns = [
@@ -13,20 +14,13 @@ const stamp = ms => ms ? wib.format(ms) : '—';
 const price = n => n == null ? '—' : n.toLocaleString('id-ID', { maximumFractionDigits: 12 });
 const side = { bull:'Bullish', bear:'Bearish', neutral:'Sideways', unknown:'—' };
 
-async function request(params, signal) {
-  const response = await fetch('/api/screener?' + new URLSearchParams(params), {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(35000)]), cache: 'no-store',
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Gagal memuat data.');
-  return result;
-}
-
 function useScan(market, active) {
   const [list, setList] = useState([]);
   const [rows, setRows] = useState([]);
   const [error, setError] = useState('');
   const [running, setRunning] = useState(false);
+  const [recorded,setRecorded] = useState(0);
+  const [logError,setLogError] = useState(false);
   const [total, setTotal] = useState(0);
   const [at, setAt] = useState(null);
   const controller = useRef(null);
@@ -60,6 +54,8 @@ function useScan(market, active) {
       if (!resume) {
         pending.current = null;
         setRows([]);
+        setRecorded(0);
+        setLogError(false);
         setTotal(0);
         setAt(null);
         const { list, cutoff, asOf, symbolsPerBatch } = await request({market}, control.signal);
@@ -80,6 +76,12 @@ function useScan(market, active) {
         if (data.retryAt > Date.now() && data.rows.some(row => row.reason === 'Batas sumber')) {
           throw new Error('Batas permintaan sumber tercapai. Lanjutkan setelah ' + stamp(data.retryAt) + ' WIB.');
         }
+        try {
+          const added = await recordScan(market,data);
+          if (added) setRecorded(current => current + added);
+        } catch {
+          setLogError(true);
+        }
         job.queue.splice(0, batch.length);
         setRows(previous => previous.concat(data.rows.map((row,i) => ({ ...batch[i], ...row }))));
       }
@@ -91,7 +93,7 @@ function useScan(market, active) {
       setRunning(false);
     }
   }
-  return { list, rows, total, at, error, running, start, pause: () => controller.current?.abort() };
+  return { list, rows, total, at, error, running, recorded, logError, start, pause: () => controller.current?.abort() };
 }
 
 function Details({ row, hours, stocks }) {
@@ -151,7 +153,7 @@ function Result({ row, hours, stocks }) {
   );
 }
 
-export default function MarketScan({ market, active }) {
+export default function MarketScan({ market, active, onResults }) {
   const scan = useScan(market, active);
   const [hours,setHours] = useState(1);
   const [direction,setDirection] = useState('');
@@ -172,6 +174,7 @@ export default function MarketScan({ market, active }) {
   const groups = {
     watch: filtered.filter(row => row.model?.step >= 2 || (row.model?.step === 1 && row.model.tags.length)),
     ready: filtered.filter(row => row.model?.step === 6 && !row.delayed),
+    four: filtered.filter(row => row.model?.step >= 4 && !row.delayed),
     all: filtered,
     missing: filtered.filter(row => !row.model),
   };
@@ -231,6 +234,7 @@ export default function MarketScan({ market, active }) {
         </label>
       </div>
       {selected && !scan.running && scan.total > 0 && <button className="scan-single" onClick={() => begin(selected.symbol)}>Pindai hanya {selected.symbol} ↗</button>}
+      {scan.logError && <p className="scan-error" role="alert">Pencatatan 4/6 gagal. Periksa penyimpanan browser.</p>}
       {scan.error && <p className="scan-error" role="alert">{scan.error}</p>}
       {(scan.total > 0 || scan.running) ? <>
         <div className="scan-progress" role="status">
@@ -238,8 +242,9 @@ export default function MarketScan({ market, active }) {
           <span>Acuan M15 · {stamp(scan.at)} WIB</span>
           <progress value={progress} max={scan.total || 1} />
         </div>
+        <button className="scan-single" onClick={onResults}>Hasil strategi · {scan.recorded} setup baru dari H1 dan H4 di browser ini ↗</button>
         <div className="scan-groups" role="group" aria-label="Tahap setup">
-          {Object.entries({watch:'Kandidat',ready:'Lengkap 6/6',all:'Semua',missing:'Data kurang'}).map(([key,label]) =>
+          {Object.entries({watch:'Kandidat',ready:'Lengkap 6/6',all:'Semua',missing:'Data kurang',four:'≥ 4/6'}).map(([key,label]) =>
             <button key={key} aria-pressed={stage === key} onClick={() => {setStage(key);setLimit(40);}}>{label} <b>{groups[key].length}</b></button>
           )}
         </div>
@@ -263,6 +268,7 @@ export default function MarketScan({ market, active }) {
         <p>Bias H1 atau H4 mengikuti dua swing high dan low terakhir dengan dua candle di tiap sisi. HH + HL berarti bullish, LH + LL bearish. Sideways dan CHoCH yang membatalkan bias dilewati.</p>
         <p>Kandidat memiliki bias dan pola atau sweep dalam 32 candle M15 terakhir. Checklist kedua memerlukan sweep wick SSL atau BSL. EQH dan EQL memakai toleransi 0,15%. MSS memerlukan penutupan melewati swing M15 setelah sweep. BOS menandai kelanjutan bias H1/H4. RBS, SBR dan Quasimodo menandai bentuk pullback.</p>
         <p>Zona OB berasal dari body candle lawan terakhir dan FVG dari celah tiga candle. Body impuls minimal 1,25 kali rata-rata 14 candle. Retest harus yang pertama. Rejection dan engulfing harus terkonfirmasi pada penutupan.</p>
+        <p>Setiap pemindaian mencatat setup baru mulai 4/6 untuk H1 dan H4 di browser ini, termasuk di luar filter tampilan. Hanya candle periode terbaru yang dicatat. Lihat perubahannya di Hasil strategi → Pindaian saya.</p>
         <p>Lengkap 6/6 memerlukan batas SL di luar sweep dan target likuiditas berikutnya. Candle tertunda dikecualikan dari hasil lengkap. Waktu pola menunjukkan awal candle dalam WIB, kolom Close menunjukkan penutupan. Hasil berlaku pada waktu pemindaian. Periksa kembali chart sebelum menyimpan setup.</p>
       </details>
     </div>
