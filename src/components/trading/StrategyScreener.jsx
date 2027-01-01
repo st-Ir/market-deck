@@ -1,14 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import StrategyResults from './StrategyResults';
 import MarketScan from './MarketScan';
 
 export default function StrategyScreener() {
   const [market, setMarket] = useState('stocks');
-  const [strategy, setStrategy] = useState(true);
+  const [tab, setTab] = useState('scan');
   useEffect(() => {
     document.dispatchEvent(new Event('trading:market'));
-  }, [market, strategy]);
+  }, [market, tab]);
 
   return (
     <section className="trading-panel screener-panel" aria-labelledby="screener-title" data-scan-market={market}>
@@ -20,13 +21,16 @@ export default function StrategyScreener() {
         </div>
       </header>
       <div className="scan-tabs" role="group" aria-label="Jenis screener">
-        <button type="button" aria-pressed={strategy} onClick={() => setStrategy(true)}>SMC × ICT</button>
-        <button type="button" aria-pressed={!strategy} onClick={() => setStrategy(false)}>TradingView</button>
+        <button type="button" aria-pressed={tab === 'scan'} onClick={() => setTab('scan')}>SMC × ICT</button>
+        <button type="button" aria-pressed={tab === 'auto' || tab === 'personal'} onClick={() => setTab('auto')}>Hasil strategi</button>
+        <button type="button" aria-pressed={tab === 'tv'} onClick={() => setTab('tv')}>TradingView</button>
       </div>
       {['stocks','crypto'].map(key =>
-        <MarketScan key={key} market={key} active={strategy && key === market} />
+        <MarketScan key={key} market={key} active={tab === 'scan' && key === market} onResults={() => setTab('personal')} />
       )}
-      <div id="trading-view-panel" hidden={strategy}>
+      {(tab === 'auto' || tab === 'personal') &&
+        <StrategyResults key={tab + market} market={market} tab={tab} onChange={setTab} />}
+      <div id="trading-view-panel" hidden={tab !== 'tv'}>
       <div className="screener-frame" id="trading-screener" aria-label="Screener saham Indonesia"><div className="screener-message" id="screener-message" role="status"><span className="loading-mark"></span><span>Memuat screener…</span></div><div id="screener-embed"></div></div>
       <footer className="trading-source"><span>TradingView · Data dapat tertunda</span><a id="screener-source" href="https://www.tradingview.com/screener/" target="_blank" rel="noopener noreferrer">Buka screener<svg aria-hidden="true"><use href="#t-arrow" /></svg></a></footer>
       </div>

@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "test": "node --test",
+    "strategy": "node scripts/run-strategy.mjs",
     "build": "next build",
     "start": "next start"
   },

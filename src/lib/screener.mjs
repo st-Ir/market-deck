@@ -110,24 +110,26 @@ export function lastStockBar(cutoff) {
   throw new Error('session');
 }
 
-async function evaluate(symbol, market, cutoff, expected) {
+async function evaluate(symbol, market, cutoff, expected, track) {
   const stocks = market === 'stocks';
   const bars = closedBars(await history(symbol, market, cutoff), stocks, cutoff);
   const last = bars.at(-1);
   if (!last) return {symbol, reason: 'Tidak ada candle'};
   const row = {symbol, close: last.close, time: last.time + quarter};
+  // Only return history for instruments with outstanding observations.
+  if (track) row.closes = bars.map(bar => [bar.time + quarter, bar.close]);
   if (last.time < expected - (stocks ? 2 * quarter : 0)) return {...row, reason:'Data tertinggal'};
   if (bars.length < 48) return {...row, reason:'Riwayat kurang'};
   const models = analyse(bars, stocks, last.time + quarter);
   return { ...row, delayed: last.time < expected, models };
 }
 
-function scanOne(symbol, market, cutoff, expected) {
-  const key = market + ':' + symbol;
+function scanOne(symbol, market, cutoff, expected, track) {
+  const key = market + ':' + symbol + (track ? ':track' : '');
   const hit = cache.get(key);
   if (hit?.cutoff === cutoff && hit.until > Date.now()) return hit.request;
   const entry = { cutoff, until: cutoff + quarter };
-  entry.request = evaluate(symbol, market, cutoff, expected).then(row => {
+  entry.request = evaluate(symbol, market, cutoff, expected, track).then(row => {
     if (row.reason || row.delayed) entry.until = Date.now() + minute;
     return row;
   }).catch(error => {
@@ -154,10 +156,11 @@ export async function screen(params) {
   const at = Number(params.get('at'));
   if (at !== cutoff && at !== cutoff - quarter) return {expired:true};
   const expected = market === 'stocks' ? lastStockBar(at) : at - quarter;
+  const tracked = new Set(params.get('track')?.split(','));
   const rows = [];
   for (let i = 0; i < symbols.length; i += 8) {
     const batch = symbols.slice(i, i + 8);
-    rows.push(...await Promise.all(batch.map(symbol => scanOne(symbol, market, at, expected))));
+    rows.push(...await Promise.all(batch.map(symbol => scanOne(symbol, market, at, expected, tracked.has(symbol)))));
   }
-  return {rows, expected, retryAt: cooldown.get(market) || null};
+  return {rows, expected, observedAt:Date.now(), retryAt: cooldown.get(market) || null};
 }
