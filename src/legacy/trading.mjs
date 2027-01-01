@@ -61,7 +61,7 @@ document.querySelectorAll('[data-setup-filter]').forEach(button=>button.addEvent
 $('setup-market').addEventListener('change',updatePlaceholder);
 $('setup-form').addEventListener('submit',async event=>{
  event.preventDefault();const chosenMarket=$('setup-market').value,symbol=$('setup-symbol').value.trim().toUpperCase();
- if(chosenMarket==='stocks'?!/^[A-Z]{4}$/.test(symbol):!/^[A-Z0-9]{2,20}$/.test(symbol)){$('setup-error').textContent=chosenMarket==='stocks'?'Gunakan kode saham 4 huruf.':'Gunakan simbol atau pasangan kripto, misalnya BTCUSDT.';$('setup-symbol').focus();return}
+ if(chosenMarket==='stocks'?!/^[A-Z]{4}$/.test(symbol):!/^[\p{L}0-9]{2,32}$/u.test(symbol)){$('setup-error').textContent=chosenMarket==='stocks'?'Gunakan kode saham 4 huruf.':'Gunakan simbol atau pasangan kripto, misalnya BTCUSDT.';$('setup-symbol').focus();return}
  const next={id:editing||crypto.randomUUID(),market:chosenMarket,symbol,state:$('setup-state').value,note:$('setup-note').value.trim(),updatedAt:new Date().toISOString()};
  if(await save(next)){dialog.close();feedback('Setup '+symbol+' tersimpan.')}
 });
@@ -96,6 +96,21 @@ function mountScreener(){
  observer=new MutationObserver(()=>{const frame=host.querySelector('iframe');if(!frame)return;frame.title=market==='stocks'?'Screener saham Indonesia oleh TradingView':'Screener kripto oleh TradingView';frame.addEventListener('load',()=>{if(current!==generation)return;clearTimeout(timer);message.hidden=true},{once:true});observer.disconnect()});observer.observe(container,{subtree:true,childList:true});
  const script=document.createElement('script');script.src='https://s3.tradingview.com/external-embedding/embed-widget-screener.js';script.async=true;script.textContent=JSON.stringify({width:'100%',height:'100%',defaultColumn:'overview',...(market==='stocks'?{market:'indonesia',defaultScreen:'most_capitalized',showToolbar:true}:{screener_type:'crypto_mkt',displayCurrency:'USD'}),isTransparent:false,locale:'id',colorTheme:'dark'});script.onerror=()=>{if(current===generation){clearTimeout(timer);showScreenerError()}};container.append(script);timer=setTimeout(()=>{if(current===generation)showScreenerError()},25000);
 }
-document.querySelectorAll('[data-screener-market]').forEach(button=>button.addEventListener('click',()=>{if(market===button.dataset.screenerMarket)return;market=button.dataset.screenerMarket;mountScreener()}));
+let mountedMarket;
+function syncMarket() {
+  market = document.querySelector('[data-scan-market]').dataset.scanMarket;
+  if (!$('trading-view-panel').hidden && market !== mountedMarket) {
+    mountedMarket = market;
+    mountScreener();
+  }
+}
+document.addEventListener('trading:market', syncMarket);
+document.addEventListener('trading:setup', event => {
+  const { symbol, note } = event.detail;
+  openSetup(event.target, null, symbol);
+  $('setup-market').value = market;
+  $('setup-note').value = note;
+  updatePlaceholder();
+});
 function clock(){$('trading-time').textContent=new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date()).replace('.',':')+' WIB'}
-clock();setInterval(clock,30000);syncItems();watchlist();mountScreener();
+clock();setInterval(clock,30000);syncItems();watchlist();syncMarket();
