@@ -1,6 +1,7 @@
 import '@/styles/style.css';
 import '@/styles/deck-navigation.css';
 import '@/styles/trading.css';
+import '@/styles/screener.css';
 
 export const metadata = {
   title: 'Trading Deck — Market Deck',
